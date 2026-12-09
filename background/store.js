@@ -1,0 +1,119 @@
+/* Reply Reminder – where reminders are kept: Thunderbird's storage for this
+ * add-on, on this computer only.
+ *
+ * Each reminder is stored under its own key ("r:<id>"), so a long history
+ * doesn't make every change slower. "activeIds" lists the reminders still
+ * waiting for a reply (or due), which is all most events need to look at.
+ *
+ * A reminder:
+ *   id          random ID
+ *   messageId   the Message-ID of your email, without < >
+ *   subject
+ *   to, cc, bcc [{ name, email }]
+ *   identityId  the identity you sent it from
+ *   sentAt      when it went out (ms)
+ *   dueAt       when it becomes due if nobody replies (ms)
+ *   choice      what you picked: { n, u } or { at } (see shared/time.js)
+ *   note        your note, or ""
+ *   mode        "sendNow", or "sendLater" if it waited in the Outbox
+ *   status      "waiting", "due", "replied" or "done"
+ *   createdAt   when the reminder was made (ms)
+ */
+"use strict";
+
+var ReminderStore = (() => {
+  const PREFIX = "r:";
+  const ACTIVE = "activeIds";
+  const ACTIVE_STATUSES = new Set(["waiting", "due"]);
+
+  const keyOf = id => PREFIX + id;
+  const isActive = reminder => ACTIVE_STATUSES.has(reminder?.status);
+
+  // Changes are made one at a time, so two events can't undo each other's work.
+  let queue = Promise.resolve();
+  function serial(fn) {
+    const run = queue.then(fn);
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  async function activeIds() {
+    return (await messenger.storage.local.get(ACTIVE))[ACTIVE] || [];
+  }
+
+  async function load(ids) {
+    if (!ids.length) {
+      return [];
+    }
+    const found = await messenger.storage.local.get(ids.map(keyOf));
+    return ids.map(id => found[keyOf(id)]).filter(Boolean);
+  }
+
+  /** Reminders waiting for a reply or due. */
+  async function active() {
+    return load(await activeIds());
+  }
+
+  /** Every reminder, history included. */
+  async function all() {
+    const everything = await messenger.storage.local.get(null);
+    return Object.keys(everything)
+      .filter(key => key.startsWith(PREFIX))
+      .map(key => everything[key]);
+  }
+
+  async function get(id) {
+    return (await messenger.storage.local.get(keyOf(id)))[keyOf(id)] ?? null;
+  }
+
+  /** Saves a new reminder. One already waiting for the same email is replaced. */
+  function add(reminder) {
+    return serial(async () => {
+      const ids = await activeIds();
+      const replaced = (await load(ids)).filter(r => r.messageId === reminder.messageId && r.id !== reminder.id);
+      if (replaced.length) {
+        await messenger.storage.local.remove(replaced.map(r => keyOf(r.id)));
+      }
+      const gone = new Set(replaced.map(r => r.id));
+      const next = ids.filter(id => !gone.has(id) && id !== reminder.id);
+      if (isActive(reminder)) {
+        next.push(reminder.id);
+      }
+      await messenger.storage.local.set({ [keyOf(reminder.id)]: reminder, [ACTIVE]: next });
+      return reminder;
+    });
+  }
+
+  /** Changes some fields of a reminder. Returns the changed reminder, or null. */
+  function update(id, changes) {
+    return serial(async () => {
+      const current = await get(id);
+      if (!current) {
+        return null;
+      }
+      const changed = { ...current, ...changes, id };
+      const ids = await activeIds();
+      const next = ids.filter(other => other !== id);
+      if (isActive(changed)) {
+        next.push(id);
+      }
+      await messenger.storage.local.set({ [keyOf(id)]: changed, [ACTIVE]: next });
+      return changed;
+    });
+  }
+
+  /** Deletes a reminder for good. */
+  function remove(id) {
+    return serial(async () => {
+      const ids = await activeIds();
+      await messenger.storage.local.remove(keyOf(id));
+      await messenger.storage.local.set({ [ACTIVE]: ids.filter(other => other !== id) });
+    });
+  }
+
+  return { active, all, get, add, update, remove, isActive };
+})();
+
+if (typeof module !== "undefined") {
+  module.exports = ReminderStore;
+}

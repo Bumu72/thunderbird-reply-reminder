@@ -1,0 +1,152 @@
+// Working days, due times, formats and typed times (shared/time.js), and the
+// settings defaults (shared/settings.js).
+process.env.TZ = "Europe/Berlin";
+const assert = require("assert");
+const path = require("path");
+const ADDON = path.resolve(__dirname, "..", "..");
+const T = require(path.join(ADDON, "shared", "time.js"));
+const S = require(path.join(ADDON, "shared", "settings.js"));
+
+let n = 0;
+const check = (name, cond) => {
+  assert.ok(cond, name);
+  n++;
+};
+const local = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi, 0, 0);
+const same = (a, b) => a.getTime() === b.getTime();
+const show = d => d.toString().slice(0, 21);
+const defaults = S.normalize(null);
+const due = (choice, from, settings = defaults) => T.dueFor(choice, from, settings);
+const expect = (name, got, want) => check(`${name}: got ${show(got)}, want ${show(want)}`, same(got, want));
+
+// Wednesday 9 Dec 2026, 10:00: the choices shown in the mockup.
+const wed = local(2026, 12, 9, 10);
+expect("Wed + tomorrow", due({ n: 1, u: "d" }, wed), local(2026, 12, 10, 9));
+expect("Wed + 2 days", due({ n: 2, u: "d" }, wed), local(2026, 12, 11, 9));
+expect("Wed + 3 days skips the weekend", due({ n: 3, u: "d" }, wed), local(2026, 12, 14, 9));
+expect("Wed + 1 week", due({ n: 1, u: "w" }, wed), local(2026, 12, 16, 9));
+expect("Wed + 2 weeks", due({ n: 2, u: "w" }, wed), local(2026, 12, 23, 9));
+
+// Friday: "Tomorrow" is Monday.
+const fri = local(2026, 12, 11, 15, 40);
+expect("Fri + tomorrow", due({ n: 1, u: "d" }, fri), local(2026, 12, 14, 9));
+expect("Fri + 2 days", due({ n: 2, u: "d" }, fri), local(2026, 12, 15, 9));
+expect("Fri + 5 days", due({ n: 5, u: "d" }, fri), local(2026, 12, 18, 9));
+expect("Fri + 1 week", due({ n: 1, u: "w" }, fri), local(2026, 12, 18, 9));
+
+// Weekend: days start counting on Monday, weeks move to the next working day.
+const sat = local(2026, 12, 12, 11);
+const sun = local(2026, 12, 13, 23, 50);
+expect("Sat + tomorrow", due({ n: 1, u: "d" }, sat), local(2026, 12, 14, 9));
+expect("Sun late + tomorrow", due({ n: 1, u: "d" }, sun), local(2026, 12, 14, 9));
+expect("Sat + 1 week moves to Monday", due({ n: 1, u: "w" }, sat), local(2026, 12, 21, 9));
+
+// Just after midnight still counts the next day.
+expect("Tue 00:10 + tomorrow", due({ n: 1, u: "d" }, local(2026, 12, 15, 0, 10)), local(2026, 12, 16, 9));
+
+// Every day counts.
+const allDays = S.normalize({ workingDaysOnly: false });
+expect("Fri + tomorrow, every day counts", due({ n: 1, u: "d" }, fri, allDays), local(2026, 12, 12, 9));
+expect("Sat + 1 week, every day counts", due({ n: 1, u: "w" }, sat, allDays), local(2026, 12, 19, 9));
+
+// Other working days and another time of day.
+const sixDays = S.normalize({ workDays: [1, 2, 3, 4, 5, 6], time: "17:30" });
+expect("Fri + tomorrow, Saturday works", due({ n: 1, u: "d" }, fri, sixDays), local(2026, 12, 12, 17, 30));
+const noWorkDays = { ...S.normalize(null), workDays: [] };
+expect("no working days at all: every day counts", due({ n: 1, u: "d" }, fri, noWorkDays), local(2026, 12, 12, 9));
+
+// Across the year end and a clock change (Germany: 28 Mar 2027 02:00 → 03:00).
+expect("Thu 31 Dec + tomorrow", due({ n: 1, u: "d" }, local(2026, 12, 31, 12)), local(2027, 1, 1, 9));
+const beforeDst = local(2027, 3, 26, 10);
+const afterDst = due({ n: 1, u: "d" }, beforeDst);
+expect("Fri before the clock change + tomorrow", afterDst, local(2027, 3, 29, 9));
+check("still 09:00 after the clock change", afterDst.getHours() === 9);
+check("1 week across the clock change is 09:00", due({ n: 1, u: "w" }, local(2027, 3, 24, 10)).getHours() === 9);
+
+// Picked date and time, and test mode.
+const at = local(2026, 12, 17, 14, 30).getTime();
+expect("picked", due({ at }, wed), new Date(at));
+const testMode = S.normalize({ testMode: true });
+expect("test mode: 3 days are 3 minutes", due({ n: 3, u: "d" }, wed, testMode), new Date(wed.getTime() + 3 * 60000));
+expect("test mode: 1 week is 7 minutes", due({ n: 1, u: "w" }, wed, testMode), new Date(wed.getTime() + 7 * 60000));
+
+// Choices
+check("isChoice days", T.isChoice({ n: 2, u: "d" }));
+check("isChoice weeks", T.isChoice({ n: 1, u: "w" }));
+check("isChoice at", T.isChoice({ at }));
+check("isChoice rejects 0", !T.isChoice({ n: 0, u: "d" }));
+check("isChoice rejects hours", !T.isChoice({ n: 2, u: "h" }));
+check("isChoice rejects a text", !T.isChoice({ at: "tomorrow" }));
+check("isChoice rejects null", !T.isChoice(null));
+check("sameChoice", T.sameChoice({ n: 2, u: "d" }, { n: 2, u: "d" }));
+check("sameChoice differs", !T.sameChoice({ n: 2, u: "d" }, { n: 2, u: "w" }));
+check("sameChoice at", T.sameChoice({ at }, { at }));
+check("sameChoice at vs days", !T.sameChoice({ at }, { n: 2, u: "d" }));
+
+// Picked values and how far ahead they must be
+check("picked", same(T.picked("2026-12-17", "14:30"), local(2026, 12, 17, 14, 30)));
+check("picked invalid", T.picked("", "10:00") === null);
+check("in the past is not far enough ahead", !T.isFarEnoughAhead(local(2026, 12, 9, 9), wed));
+check("30 s ahead is not far enough ahead", !T.isFarEnoughAhead(new Date(wed.getTime() + 30000), wed));
+check("2 min ahead is fine", T.isFarEnoughAhead(new Date(wed.getTime() + 120000), wed));
+
+// Formats
+T.setDateFormat("d-mon");
+T.setTimeFormat("24h");
+check(`formatDayDate d-mon ${T.formatDayDate(wed, wed)}`, T.formatDayDate(wed, wed) === "Wed 9 Dec");
+check("formatDayDate other year", T.formatDayDate(local(2027, 1, 4), wed) === "Mon 4 Jan 2027");
+check(`formatDateTime ${T.formatDateTime(local(2026, 12, 14, 9), wed)}`, T.formatDateTime(local(2026, 12, 14, 9), wed) === "Mon 14 Dec, 09:00");
+check("shortDay", T.shortDay(local(2026, 12, 14, 9)) === "Mon 14");
+T.setDateFormat("mon-d");
+T.setTimeFormat("12h");
+check(`formatDateTime US ${T.formatDateTime(local(2026, 12, 14, 9), wed)}`, T.formatDateTime(local(2026, 12, 14, 9), wed) === "Mon, Dec 14, 9:00 AM");
+T.setDateFormat("dd.mm.yyyy");
+check("formatDayDate dd.mm.yyyy", T.formatDayDate(local(2026, 12, 14), wed) === "Mon 14.12.2026");
+T.setDateFormat("unknown");
+T.setTimeFormat("24h");
+check("formatHM", T.formatHM(9, 5) === "09:05");
+check("parseClock", JSON.stringify(T.parseClock("17:30")) === '{"hour":17,"minute":30}');
+check("parseClock falls back to 09:00", JSON.stringify(T.parseClock("25:00")) === '{"hour":9,"minute":0}');
+
+// Typed times
+const P = s => JSON.stringify(T.parseTime(s));
+const cases = {
+  "14:30": { hour: 14, minute: 30 },
+  "14.30": { hour: 14, minute: 30 },
+  1430: { hour: 14, minute: 30 },
+  930: { hour: 9, minute: 30 },
+  9: { hour: 9, minute: 0 },
+  "2pm": { hour: 14, minute: 0 },
+  "2:30 pm": { hour: 14, minute: 30 },
+  "2:30 P.M.": { hour: 14, minute: 30 },
+  "12am": { hour: 0, minute: 0 },
+  "12pm": { hour: 12, minute: 0 },
+  "10:00 AM": { hour: 10, minute: 0 },
+  " 7h15 ": { hour: 7, minute: 15 },
+};
+for (const [input, want] of Object.entries(cases)) {
+  check(`parseTime(${JSON.stringify(input)}) = ${P(input)}`, P(input) === JSON.stringify(want));
+}
+for (const bad of ["", "24:00", "13pm", "9:60", "noon", "1:2"]) {
+  check(`parseTime rejects ${JSON.stringify(bad)}`, T.parseTime(bad) === null);
+}
+
+// Settings
+check("defaults: five choices", defaults.choices.length === 5);
+check("defaults: working days", defaults.workingDaysOnly && defaults.workDays.join() === "1,2,3,4,5");
+check("defaults: 09:00", defaults.time === "09:00");
+const odd = S.normalize({
+  choices: [{ n: 0, u: "d" }, { n: 4, u: "x" }, { n: "2", u: "w" }, ...Array(9).fill({ n: 1, u: "d" })],
+  workDays: [5, 1, 1, 9, -1, "3"],
+  time: "9:00",
+  workingDaysOnly: "no",
+  testMode: "yes",
+});
+check("normalize drops bad choices and keeps six", odd.choices.length === 6 && odd.choices[0].n === 4 && odd.choices[0].u === "d" && odd.choices[1].u === "w");
+check("normalize working days", odd.workDays.join() === "1,5");
+check("normalize time", odd.time === "09:00");
+check("normalize: only false turns working days off", odd.workingDaysOnly === true);
+check("normalize: only true turns test mode on", odd.testMode === false);
+check("normalize: no choices left gives the defaults", S.normalize({ choices: [] }).choices.length === 5);
+
+console.log(`all ${n} checks passed`);

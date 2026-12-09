@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Reminders</title>
+    <link rel="stylesheet" href="../shared/popup.css" />
+    <script src="../shared/i18n.js" defer></script>
+    <script src="../shared/time.js" defer></script>
+    <script src="popup.js" defer></script>
+  </head>
+  <body class="reminders">
+    <header class="head">
+      <h1 data-i18n="remindersHeading"></h1>
+    </header>
+
+    <p class="empty" id="empty" data-i18n="noReminders" hidden></p>
+
+    <section id="due-section" aria-labelledby="due-heading" hidden>
+      <h2 class="section" id="due-heading"></h2>
+      <p class="empty" id="nothing-due" data-i18n="nothingDue" hidden></p>
+      <ul class="list" id="due-list"></ul>
+    </section>
+
+    <section id="waiting-section" aria-labelledby="waiting-heading" hidden>
+      <h2 class="section" id="waiting-heading"></h2>
+      <ul class="list" id="waiting-list"></ul>
+    </section>
+
+    <p class="status" id="status" role="status" hidden></p>
+
+    <div class="toast" id="toast" role="status" hidden>
+      <span id="toast-text"></span>
+      <button type="button" id="undo" data-i18n="undo"></button>
+    </div>
+
+    <template id="reminder-template">
+      <li class="rem">
+        <button type="button" class="rem-open" data-i18n-attrs="title=openEmail">
+          <span class="rem-subject"></span>
+          <span class="rem-to"></span>
+          <span class="rem-when"></span>
+          <span class="rem-note" hidden></span>
+        </button>
+        <button type="button" class="rem-remove" data-i18n-attrs="title=removeReminder,aria-label=removeReminder">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
+      </li>
+    </template>
+  </body>
+</html>

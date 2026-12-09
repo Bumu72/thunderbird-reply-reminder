@@ -1,0 +1,73 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_extensionName__",
+  "version": "0.1.0",
+  "description": "__MSG_extensionDescription__",
+  "default_locale": "en",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{a97de7b7-1f6b-4f70-aeab-cb41b56e2d4b}",
+      "strict_min_version": "153.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "icons": {
+    "32": "icons/addon-32.png",
+    "64": "icons/addon-64.png",
+    "128": "icons/addon-128.png"
+  },
+  "background": {
+    "scripts": [
+      "shared/time.js",
+      "shared/settings.js",
+      "shared/i18n.js",
+      "background/store.js",
+      "background/background.js"
+    ]
+  },
+  "compose_action": {
+    "default_label": "__MSG_remindLabel__",
+    "default_title": "__MSG_remindTitle__",
+    "default_icon": "icons/bell-dark.svg",
+    "theme_icons": [
+      {
+        "light": "icons/bell-light.svg",
+        "dark": "icons/bell-dark.svg",
+        "size": 16
+      },
+      {
+        "light": "icons/bell-light.svg",
+        "dark": "icons/bell-dark.svg",
+        "size": 32
+      }
+    ],
+    "default_popup": "compose/popup.html"
+  },
+  "action": {
+    "default_label": "__MSG_remindersLabel__",
+    "default_title": "__MSG_remindersTitle__",
+    "default_icon": "icons/bell-dark.svg",
+    "theme_icons": [
+      {
+        "light": "icons/bell-light.svg",
+        "dark": "icons/bell-dark.svg",
+        "size": 16
+      },
+      {
+        "light": "icons/bell-light.svg",
+        "dark": "icons/bell-dark.svg",
+        "size": 32
+      }
+    ],
+    "default_popup": "reminders/popup.html"
+  },
+  "permissions": [
+    "compose",
+    "messagesRead",
+    "storage"
+  ]
+}

@@ -1,0 +1,256 @@
+{
+  "extensionName": {
+    "message": "Reply Reminder",
+    "description": "Name of the add-on."
+  },
+  "extensionDescription": {
+    "message": "Reminds you when nobody replies to an email you sent. Turn it on with the Remind button while you write. Everything stays on your computer.",
+    "description": "Description of the add-on in the Add-ons Manager."
+  },
+
+  "remindLabel": {
+    "message": "Remind",
+    "description": "Label of the button in the window where you write an email. A verb, like Send, Save and Schedule next to it."
+  },
+  "remindTitle": {
+    "message": "Remind me if nobody replies",
+    "description": "Tooltip of the Remind button."
+  },
+  "remindLabelSet": {
+    "message": "Remind · $DAY$",
+    "description": "Label of the Remind button once a reminder is set.",
+    "placeholders": {
+      "day": { "content": "$1", "example": "Mon 14" }
+    }
+  },
+  "remindTitleSet": {
+    "message": "Reminds you $WHEN$ if nobody has replied",
+    "description": "Tooltip of the Remind button once a reminder is set.",
+    "placeholders": {
+      "when": { "content": "$1", "example": "Mon 14 Dec, 09:00" }
+    }
+  },
+  "remindersLabel": {
+    "message": "Reminders",
+    "description": "Label of the toolbar button in the main window that lists your reminders."
+  },
+  "remindersTitle": {
+    "message": "Emails waiting for a reply",
+    "description": "Tooltip of the Reminders toolbar button."
+  },
+
+  "composeHeading": {
+    "message": "Remind me if nobody has replied by",
+    "description": "Heading above the choices (Tomorrow, In 2 days, …) in the Remind popup."
+  },
+  "choiceTomorrow": {
+    "message": "Tomorrow",
+    "description": "Choice in the Remind popup: one day after the email goes out (the next working day, if only working days count)."
+  },
+  "choiceDays": {
+    "message": "In $COUNT$ days",
+    "description": "Choice in the Remind popup, for 2 or more days.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "choiceWeek": {
+    "message": "In 1 week",
+    "description": "Choice in the Remind popup."
+  },
+  "choiceWeeks": {
+    "message": "In $COUNT$ weeks",
+    "description": "Choice in the Remind popup, for 2 or more weeks.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" }
+    }
+  },
+  "choiceAria": {
+    "message": "$CHOICE$, $DATE$, $TIME$",
+    "description": "What screen readers say for a choice in the Remind popup.",
+    "placeholders": {
+      "choice": { "content": "$1", "example": "In 3 days" },
+      "date": { "content": "$2", "example": "Mon 14 Dec" },
+      "time": { "content": "$3", "example": "09:00" }
+    }
+  },
+  "pickDateTime": {
+    "message": "Pick date & time",
+    "description": "Opens a calendar and a time field."
+  },
+  "pickDate": {
+    "message": "Date",
+    "description": "Label of the date field."
+  },
+  "pickTime": {
+    "message": "Time",
+    "description": "Label of the time field."
+  },
+  "pickChooseDate": {
+    "message": "Choose a date",
+    "description": "Name of the calendar, for screen readers."
+  },
+  "pickPrevMonth": {
+    "message": "Previous month",
+    "description": "Calendar button."
+  },
+  "pickNextMonth": {
+    "message": "Next month",
+    "description": "Calendar button."
+  },
+  "pickTimes": {
+    "message": "Times",
+    "description": "Name of the list of times, for screen readers."
+  },
+  "pickShowTimes": {
+    "message": "Show times",
+    "description": "Button that opens the list of times."
+  },
+  "pickSubmit": {
+    "message": "Set reminder",
+    "description": "Button under the date and time fields."
+  },
+  "pickHint": {
+    "message": "Reminds you $WHEN$ if nobody has replied.",
+    "description": "Shown under the date and time fields.",
+    "placeholders": {
+      "when": { "content": "$1", "example": "Thu 17 Dec, 09:00" }
+    }
+  },
+  "pickPast": {
+    "message": "That time has already passed.",
+    "description": "Shown when the picked date and time is in the past."
+  },
+  "pickBadTime": {
+    "message": "Type a time like 14:30 or 2:30 pm.",
+    "description": "Shown when the time field doesn't hold a time."
+  },
+  "reminderSet": {
+    "message": "Reminder set:",
+    "description": "Start of the line at the top of the Remind popup once a reminder is set, followed by the date and time."
+  },
+  "dontRemind": {
+    "message": "Don't remind me",
+    "description": "Button that removes the reminder from the email you're writing."
+  },
+  "addNote": {
+    "message": "Add a note",
+    "description": "Button that shows the note field."
+  },
+  "noteLabel": {
+    "message": "Note (optional)",
+    "description": "Label of the note field."
+  },
+  "notePlaceholder": {
+    "message": "What are you waiting for?",
+    "description": "Placeholder text in the empty note field."
+  },
+  "footWorkdays": {
+    "message": "Counted from when the email goes out. Working days only, at $TIME$.",
+    "description": "Small print at the bottom of the Remind popup.",
+    "placeholders": {
+      "time": { "content": "$1", "example": "09:00" }
+    }
+  },
+  "footAllDays": {
+    "message": "Counted from when the email goes out, at $TIME$.",
+    "description": "Small print at the bottom of the Remind popup, when weekends count too.",
+    "placeholders": {
+      "time": { "content": "$1", "example": "09:00" }
+    }
+  },
+  "footTestMode": {
+    "message": "Test mode: each day counts as one minute.",
+    "description": "Small print at the bottom of the Remind popup in test mode."
+  },
+  "notFromCompose": {
+    "message": "Open this from an email you're writing.",
+    "description": "Error shown if the Remind popup isn't opened from a compose window."
+  },
+  "saveFailed": {
+    "message": "Couldn't save the reminder. Please try again.",
+    "description": "Error in the Remind popup."
+  },
+
+  "remindersHeading": {
+    "message": "Reminders",
+    "description": "Heading of the Reminders popup."
+  },
+  "dueHeading": {
+    "message": "Due · $COUNT$",
+    "description": "Section heading: reminders whose time has come.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" }
+    }
+  },
+  "waitingHeading": {
+    "message": "Waiting for a reply · $COUNT$",
+    "description": "Section heading: reminders whose time hasn't come yet.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "nothingDue": {
+    "message": "Nothing is due right now.",
+    "description": "Shown in the Due section when it's empty."
+  },
+  "noReminders": {
+    "message": "No reminders yet. Click Remind while you write an email, and it shows up here once you send it.",
+    "description": "Shown in the Reminders popup when there are no reminders."
+  },
+  "toOne": {
+    "message": "To $WHO$",
+    "description": "Who the email went to.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu <elena.popescu@example.com>" }
+    }
+  },
+  "toMore": {
+    "message": "To $WHO$ and $COUNT$ more",
+    "description": "Who the email went to, when it went to several people.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu <elena.popescu@example.com>" },
+      "count": { "content": "$2", "example": "2" }
+    }
+  },
+  "noSubject": {
+    "message": "(no subject)",
+    "description": "Shown for an email without a subject."
+  },
+  "waitingWhen": {
+    "message": "Sent $SENT$ · reminds you $DUE$",
+    "description": "Second line of a reminder that isn't due yet.",
+    "placeholders": {
+      "sent": { "content": "$1", "example": "Mon 7 Dec" },
+      "due": { "content": "$2", "example": "Thu 10 Dec, 09:00" }
+    }
+  },
+  "dueWhen": {
+    "message": "No reply since $SENT$ · due $DUE$",
+    "description": "Second line of a reminder that is due.",
+    "placeholders": {
+      "sent": { "content": "$1", "example": "Mon 7 Dec" },
+      "due": { "content": "$2", "example": "Thu 10 Dec, 09:00" }
+    }
+  },
+  "openEmail": {
+    "message": "Open the email",
+    "description": "Tooltip of a reminder in the list: clicking it opens the email you sent."
+  },
+  "removeReminder": {
+    "message": "Remove reminder",
+    "description": "Button that removes a reminder from the list."
+  },
+  "openFailed": {
+    "message": "Couldn't find this email in your folders.",
+    "description": "Shown when the email of a reminder can't be opened."
+  },
+  "removedToast": {
+    "message": "Reminder removed.",
+    "description": "Shown after removing a reminder, next to Undo."
+  },
+  "undo": {
+    "message": "Undo",
+    "description": "Brings back the reminder you just removed."
+  }
+}
