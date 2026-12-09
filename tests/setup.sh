@@ -7,7 +7,8 @@
 #     153+ you already have.
 #   - Dovecot, started as a test IMAP server on 127.0.0.1:1144
 #     (user@example.com / secret), with its mail in $TEST_HOME.
-#   - aiosmtpd (Python), for the test SMTP server the tests start themselves.
+#   - aiosmtpd (Python), for the test SMTP server the tests start themselves,
+#     and Pillow, to check the toolbar icons in screenshots.
 # The ports differ from Schedule Send's tests, so both can be set up on one
 # machine. Safe to run again.
 #
@@ -30,9 +31,9 @@ else
   LIBS="libgtk-3-0 libasound2"
 fi
 apt-get install -y -q curl xz-utils zip dovecot-imapd libdbus-glib-1-2 libx11-xcb1 libxtst6 fonts-dejavu-core $LIBS >/dev/null
-python3 -c "import aiosmtpd" 2>/dev/null ||
-  python3 -m pip install -q aiosmtpd 2>/dev/null ||
-  python3 -m pip install -q --break-system-packages aiosmtpd
+python3 -c "import aiosmtpd, PIL" 2>/dev/null ||
+  python3 -m pip install -q aiosmtpd pillow 2>/dev/null ||
+  python3 -m pip install -q --break-system-packages aiosmtpd pillow
 
 TB="$TEST_HOME/thunderbird/thunderbird"
 if [ -n "${TB_BIN:-}" ]; then

@@ -71,7 +71,7 @@ compose/             the Remind popup in the compose window
 reminders/           the Reminders popup in the main window
 shared/              dates and times, the date & time picker, settings, texts, popup styles
 _locales/en/         every text the add-on shows, ready for translation
-icons/               bell icons (light/dark) and add-on icons (addon.svg is the source of the PNGs)
+icons/               the bell (light or dark by itself) and add-on icons (addon.svg is the source of the PNGs)
 tests/               automated tests (see tests/README.md)
 build.sh             builds dist/reply-reminder-<version>.xpi
 PLAN.md              what version 1 does, and the steps to get there

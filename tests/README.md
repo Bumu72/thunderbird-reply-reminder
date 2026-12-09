@@ -55,6 +55,7 @@ checks:
 - that the sent email has exactly the same headers as one without a reminder
 - closing without sending
 - the Reminders popup, and opening an email from it
+- that the Remind and Reminders bells stand out on light and dark themes
 
 The installed copy of the add-on has a test channel added (`rpc.js`, with two
 extra permissions), so the test can call the add-on's code and read what it
@@ -85,7 +86,7 @@ Each run keeps Thunderbird's profile and log in
 | `node/fake-thunderbird.js`, `node/popup-fake.js` | The fakes of Thunderbird's add-on API used above. |
 | `setup.sh` | Installs Thunderbird 153 ESR and the test mail server (Linux, root). |
 | `run-all.sh` | Runs everything, or with `--quick` only the Node tests. |
-| `thunderbird/test_compose.py` | Step 1 in a real Thunderbird: the Remind popup, sending, a failed send, the Reminders popup. |
+| `thunderbird/test_compose.py` | Step 1 in a real Thunderbird: the Remind popup, sending, a failed send, the Reminders popup, the bells on light and dark themes. |
 | `thunderbird/harness.py` | Starts Thunderbird and the test servers; checks, waits, IMAP helpers. |
 | `thunderbird/rpc.js` | The test channel added to the installed copy of the add-on. |
 | `thunderbird/mn.py` | A small Marionette client. |

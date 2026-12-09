@@ -1,6 +1,7 @@
 """Step 1 in a real Thunderbird 153: setting a reminder while writing, what's
 stored when the email is sent (right away or through the Outbox), closing
-without sending, a failed send, and the Reminders popup.
+without sending, a failed send, the Reminders popup, and the toolbar bells on
+light and dark themes.
 
 An IMAP account on the test IMAP server (Sent copies) and a test SMTP server.
 """
@@ -12,7 +13,8 @@ from datetime import time as dtime
 
 sys.path.insert(0, os.path.dirname(__file__))
 from aiosmtpd.controller import Controller  # noqa: E402
-from harness import Session, Sink, check, mails_with, message_ids, rpc, summary, wait_until  # noqa: E402
+from harness import (  # noqa: E402
+    Session, Sink, check, icon_ink, mails_with, make_theme, message_ids, rpc, summary, wait_until)
 from paths import BROKEN_SMTP_PORT, work_dir  # noqa: E402
 
 WORK = work_dir("compose")
@@ -226,6 +228,34 @@ def main():
                       made[0]["choice"])
         finally:
             server_back.stop()
+
+        print("The bells on light and dark themes")
+        # Thunderbird 153 shows an add-on's light and dark icon the wrong way
+        # round, so the bell changes colour by itself. Bigger pixels make the
+        # thin lines easy to measure.
+        s.m.js("Services.prefs.setStringPref('layout.css.devPixelsPerPx', '2'); return true;")
+        before = set(s.m.handles())
+        themed = rpc("newCompose", {"identityId": "id5", "to": ["elena@example.com"], "subject": "Themes"})
+        compose = wait_until(lambda: [h for h in s.m.handles() if h not in before], 20) or [None]
+        light_theme = make_theme(WORK, "light", {
+            "frame": "#f3e9c6", "tab_background_text": "#3a2f10", "toolbar": "#fbf5df", "toolbar_text": "#3a2f10"})
+        dark_theme = make_theme(WORK, "dark", {
+            "frame": "#1f2430", "tab_background_text": "#e8eaf0", "toolbar": "#2a3140", "toolbar_text": "#e8eaf0"})
+        for name, theme, dark in (("Thunderbird's Dark theme", "thunderbird-compact-dark@mozilla.org", True),
+                                  ("a dark theme", dark_theme, True),
+                                  ("a light theme", light_theme, False),
+                                  ("the default theme", "default-theme@mozilla.org", False)):
+            active = s.use_theme(theme)
+            time.sleep(2)
+            for window, label, handle in (("main", "Reminders", None), ("compose", "Remind", compose[0])):
+                rect = s.icon_rect(window, label)
+                shot = s.screenshot(f"theme-{label}-{os.path.basename(theme).split('@')[0]}", handle)
+                ink, background = icon_ink(shot, rect) if rect else (None, None)
+                ok = rect is not None and abs(ink - background) > 100 and (ink > background) == dark
+                check(f"{name}: the {label} bell is {'light' if dark else 'dark'} and stands out", ok,
+                      {"theme": active, "bell": ink, "background": background, "icon": rect})
+        rpc("closeTab", themed["tabId"])
+        s.m.js("Services.prefs.clearUserPref('layout.css.devPixelsPerPx'); return true;")
     finally:
         s.close()
     return summary()

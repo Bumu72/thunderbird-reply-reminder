@@ -165,6 +165,30 @@ def message_ids(folder):
 
 
 # --------------------------------------------------------------------------- Thunderbird
+def make_theme(work, name, colors):
+    """A theme file with these colours, like one from the add-on site."""
+    path = os.path.join(work, f"theme-{name}.xpi")
+    manifest = {"manifest_version": 2, "name": f"Test theme {name}", "version": "1.0",
+                "browser_specific_settings": {"gecko": {"id": f"{name}-theme@tests.example.com"}},
+                "theme": {"colors": colors}}
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("manifest.json", json.dumps(manifest))
+    return path
+
+
+def icon_ink(png, rect):
+    """How an icon stands out: (its strongest pixel, the background), as
+    brightness 0-255, from a screenshot and the icon's place in it."""
+    from PIL import Image  # only the theme check needs it
+
+    k = rect["scale"]
+    box = (int(rect["x"] * k), int(rect["y"] * k), int((rect["x"] + rect["w"]) * k), int((rect["y"] + rect["h"]) * k))
+    pixels = sorted(Image.open(png).convert("L").crop(box).getdata())
+    background = pixels[len(pixels) // 2]
+    ink = max(pixels[0], pixels[-1], key=lambda v: abs(v - background))
+    return ink, background
+
+
 def build_test_xpi(work, path):
     """The add-on plus rpc.js, with the extra permissions the tests use."""
     build = os.path.join(work, "build")
@@ -220,6 +244,42 @@ class Session:
         if handle:
             self.m.switch(self.main_window)
         return path
+
+    def use_theme(self, theme):
+        """Switches Thunderbird's theme: a built-in one by its ID, or a theme
+        file (installed until Thunderbird quits)."""
+        return self.m.js("""
+          const resolve = arguments[arguments.length - 1];
+          const theme = arguments[0];
+          (async () => {
+            const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+            if (theme.endsWith(".xpi")) {
+              const { FileUtils } = ChromeUtils.importESModule("resource://gre/modules/FileUtils.sys.mjs");
+              await AddonManager.installTemporaryAddon(new FileUtils.File(theme));
+            } else {
+              await (await AddonManager.getAddonByID(theme)).enable();
+            }
+            return (await AddonManager.getAddonsByTypes(["theme"])).filter(a => a.isActive).map(a => a.id);
+          })().then(resolve, e => resolve({ error: String(e) }));
+        """, [theme])
+
+    def icon_rect(self, window, label):
+        """Where the icon of the toolbar button with this label is, in CSS
+        pixels of its window ("main" or "compose")."""
+        return self.m.js("""
+          const [type, label] = arguments;
+          const win = type == "main" ? window : Services.wm.getMostRecentWindow("msgcompose");
+          const button = [...win.document.querySelectorAll("toolbarbutton, button")]
+            .find(e => (e.getAttribute("label") || "") == label);
+          if (!button) {
+            return null;
+          }
+          const icon = button.querySelector(".toolbarbutton-icon, .button-icon")
+            || button.shadowRoot?.querySelector(".button-icon");
+          const r = (icon || button).getBoundingClientRect();
+          return { x: r.x, y: r.y, w: icon ? r.width : Math.min(r.width, 24), h: r.height,
+                   scale: win.devicePixelRatio, found: Boolean(icon) };
+        """, [window, label])
 
     def dismiss_alerts(self):
         """Thunderbird's open alerts, dismissed the way a person would (OK).
