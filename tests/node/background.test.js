@@ -131,17 +131,26 @@ function sentInfo(overrides = {}) {
     check("no copy: recipients from the details", r.to[0].email === "anna.weber@example.com" && r.cc.length === 0);
   }
 
-  // Thunderbird doesn't say which email it was: no reminder, no crash.
+  // Thunderbird doesn't say which email it was (it reports some failed sends
+  // this way): no reminder, and the choice stays set for the next try.
   {
     const bg = loadBackground({ now: WED_10 });
     await bg.send({ type: "setChoice", tabId: 5, choice: { n: 2, u: "d" } });
-    const errors = [];
-    const realError = console.error;
-    console.error = (...args) => errors.push(args.join(" "));
+    const warnings = [];
+    const realWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(" "));
     await bg.messenger.compose.onAfterSend.fire({ id: 5 }, sentInfo({ messages: [], headerMessageId: undefined }));
-    console.error = realError;
+    console.warn = realWarn;
     check("unknown email: no reminder", (await bg.send({ type: "list" })).reminders.length === 0);
-    check("unknown email: logged", errors.some(e => e.includes("didn't say which email")));
+    check("unknown email: logged", warnings.some(e => e.includes("didn't say which email")));
+    check("unknown email: choice still set", (await bg.send({ type: "composeState", tabId: 5 })).pending?.choice.n === 2);
+    await bg.messenger.compose.onAfterSend.fire({ id: 5 }, sentInfo());
+    check("unknown email, then sent: reminder", (await bg.send({ type: "list" })).reminders.length === 1);
+
+    // A note typed before choosing survives it too.
+    await bg.send({ type: "setNote", tabId: 6, note: "ask about the invoice" });
+    await bg.messenger.compose.onAfterSend.fire({ id: 6 }, sentInfo({ messages: [], headerMessageId: undefined }));
+    check("unknown email: note kept", (await bg.send({ type: "composeState", tabId: 6 })).pending?.note === "ask about the invoice");
   }
 
   // Sending failed: the reminder stays set for the next try.

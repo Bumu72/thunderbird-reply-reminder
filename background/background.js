@@ -106,16 +106,21 @@ async function recordSent(tab, info) {
   if (!pending) {
     return;
   }
-  await dropPending(tab.id);
-  if (!pending.choice) {
-    return;
-  }
   // The copy in Sent, or in the Outbox when the email waits there. Thunderbird
   // only names the sent email directly when it went out right away.
   const copy = info.messages?.[0] ?? null;
   const messageId = cleanMessageId(info.headerMessageId || copy?.headerMessageId);
   if (!messageId) {
-    console.error("Reply Reminder: Thunderbird didn't say which email was sent, so no reminder was set.", info.mode);
+    // Thunderbird reports some failed sends this way too (no error, no
+    // Message-ID). Keep everything as it is for the next try; if the window
+    // was really closed, it's dropped like any closed window's.
+    if (pending.choice) {
+      console.warn("Reply Reminder: Thunderbird didn't say which email was sent; the reminder stays set.", info.mode);
+    }
+    return;
+  }
+  await dropPending(tab.id);
+  if (!pending.choice) {
     return;
   }
   const settings = await loadSettings();
