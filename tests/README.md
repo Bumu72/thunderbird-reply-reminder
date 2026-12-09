@@ -40,7 +40,9 @@ another folder than `/var/tmp/reply-reminder-tests`.
 
 `setup.sh` downloads Thunderbird 153 ESR from Mozilla into `TEST_HOME` (not
 installed system-wide) and starts Dovecot as a test IMAP server. Set `TB_BIN` to
-use a Thunderbird 153+ you already have.
+use a Thunderbird 153+ you already have. `setup.sh --install-only` installs
+without starting the IMAP server, for a setup script that runs before a cloud
+session starts; run `setup.sh` again before the Thunderbird tests.
 
 `thunderbird/test_compose.py` then starts Thunderbird headless with a fresh
 profile, an IMAP account on the test server and a test SMTP server, installs

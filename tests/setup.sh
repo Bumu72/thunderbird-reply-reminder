@@ -10,6 +10,10 @@
 #   - aiosmtpd (Python), for the test SMTP server the tests start themselves.
 # The ports differ from Schedule Send's tests, so both can be set up on one
 # machine. Safe to run again.
+#
+# With --install-only it installs everything but doesn't start the IMAP server
+# (for a setup script that runs before a session starts). Run it again without
+# --install-only before the Thunderbird tests; that takes a few seconds.
 set -euo pipefail
 
 TEST_HOME=${TEST_HOME:-/var/tmp/reply-reminder-tests}
@@ -46,6 +50,11 @@ else
   rm "$TEST_HOME/thunderbird.tar.xz"
 fi
 "${TB_BIN:-$TB}" --version
+
+if [ "${1:-}" = "--install-only" ]; then
+  echo "Installed. Run $HERE/setup.sh again (without --install-only) to start the test IMAP server."
+  exit 0
+fi
 
 echo "Starting the test IMAP server…"
 id mailtest >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin mailtest

@@ -12,6 +12,7 @@ import os
 import queue
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import zipfile
@@ -130,7 +131,10 @@ def mails_with(subject):
 
 # --------------------------------------------------------------------------- IMAP
 def imap():
-    m = imaplib.IMAP4("127.0.0.1", IMAP_PORT)
+    try:
+        m = imaplib.IMAP4("127.0.0.1", IMAP_PORT)
+    except ConnectionRefusedError:
+        sys.exit(f"The test IMAP server isn't running on port {IMAP_PORT}: run tests/setup.sh first.")
     m.login(USER, PASSWORD)
     return m
 
