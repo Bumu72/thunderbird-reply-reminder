@@ -420,7 +420,7 @@ function loadBackground({
       open: props => {
         opened.push(props);
         onDisplay(props);
-        return displayHangs ? new Promise(() => {}) : Promise.resolve({ id: 99 });
+        return displayHangs ? new Promise(() => {}) : Promise.resolve({ id: 99, type: "messageDisplay", windowId: 1 });
       },
     },
   };

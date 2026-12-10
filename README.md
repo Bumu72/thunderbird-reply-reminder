@@ -75,9 +75,12 @@ still waiting for a reply.
 - Click a waiting reminder to open your email, or × to remove it.
 - Each of these offers **Undo** for a few seconds.
 
-**Show all reminders**, at the bottom, opens the full list in a tab: every
-reminder, including the history, the ones that got a reply or that you marked
-done.
+**Show all reminders**, at the top right, opens the full list in a window of
+its own: every reminder, including the history, the ones that got a reply or
+that you marked done. Clicking it again brings that window to the front, and
+the window opens at the size and place you left it. The settings page (the
+rest of step 4) will let you open the list in a tab instead, where Thunderbird
+shows an address bar above it.
 
 - Search by subject, recipient or note, and show **All**, **Due**, **Waiting**
   or **History**.
@@ -167,8 +170,8 @@ background/          keeps reminders (store.js), recognises replies (replies.js)
 compose/             the Remind popup in the compose window
 display/             the Remind popup for emails you already sent: above an email, or in the
                      window from the right-click menu
-reminders/           the Reminders popup in the main window (popup.*), and the full list in a
-                     tab (list.*)
+reminders/           the Reminders popup in the main window (popup.*), and the full list
+                     (list.*)
 shared/              dates and times, the date & time picker, the choices both Remind popups
                      share (remind-form.js), the Snooze menu (snooze.js), settings, texts,
                      popup styles

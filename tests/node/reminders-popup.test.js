@@ -296,6 +296,17 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     await page.waitForFunction(() => document.getElementById("due-heading").textContent.endsWith("2"));
     check("Undo brings it back", (await sent(page)).some(m => m.type === "restore" && m.reminders[0].id === "r-sofia" && m.reminders[0].status === "due"));
     check(`Show all reminders: ${await page.textContent("#show-all")}`, (await page.textContent("#show-all")).trim() === "Show all reminders");
+    const place = await page.evaluate(() => {
+      const box = el => el.getBoundingClientRect();
+      const link = box(document.getElementById("show-all"));
+      const title = box(document.querySelector(".head h1"));
+      return {
+        sameRowAsTitle: Math.abs(link.top + link.height / 2 - (title.top + title.height / 2)) <= 3,
+        rightGap: Math.round(document.documentElement.clientWidth - link.right),
+        aboveTheList: link.bottom <= box(document.getElementById("due-section")).top,
+      };
+    });
+    check(`…at the top right, next to the title (${JSON.stringify(place)})`, place.sameRowAsTitle && place.rightGap <= 12 && place.aboveTheList);
     await page.click("#show-all");
     check("…opens the full list and closes the popup", (await sent(page)).some(m => m.type === "openList") && (await page.evaluate(() => window.__closed)));
     await ctx.close();

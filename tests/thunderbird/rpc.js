@@ -143,6 +143,11 @@ const RPC_COMMANDS = {
   updateReminder: async (id, changes) => ReminderStore.update(id, changes),
   pending: async tabId => getPending(tabId),
   session: async () => messenger.storage.session.get(null),
+  stored: async key => (await messenger.storage.local.get(key))[key] ?? null,
+  focusMain: async () => {
+    await messenger.windows.update(await mainWindowId(), { focused: true });
+    return true;
+  },
   label: async tabId => ({
     label: await messenger.composeAction.getLabel({ tabId }),
     title: await messenger.composeAction.getTitle({ tabId }),
@@ -350,12 +355,26 @@ const RPC_COMMANDS = {
     }
     return { label, closed };
   },
-  // The tabs showing the full list.
-  listTabs: async () => {
+  // Where the full list is open: in a window of its own, or in a tab.
+  listPlaces: async () => {
+    const { listWindow } = await messenger.storage.session.get("listWindow");
     const out = [];
     for (const view of listViews()) {
-      const tab = await view.messenger.tabs.getCurrent();
-      out.push({ id: tab.id, active: tab.active, type: tab.type, windowId: tab.windowId, title: tab.title });
+      if (new URLSearchParams(view.location.search).get("in") === "window") {
+        const win = await messenger.windows.get(listWindow).catch(() => null);
+        out.push({
+          in: "window",
+          id: win?.id ?? null,
+          type: win?.type ?? null,
+          focused: win?.focused ?? null,
+          width: win?.width ?? null,
+          height: win?.height ?? null,
+          title: view.document.title,
+        });
+      } else {
+        const tab = await view.messenger.tabs.getCurrent();
+        out.push({ in: "tab", id: tab.id, active: tab.active, type: tab.type, windowId: tab.windowId, title: tab.title });
+      }
     }
     return out;
   },
@@ -363,11 +382,32 @@ const RPC_COMMANDS = {
     await messenger.tabs.update(tabId, { active: true });
     return true;
   },
-  closeListTabs: async () => {
-    for (const tab of await RPC_COMMANDS.listTabs()) {
-      await messenger.tabs.remove(tab.id);
+  closeList: async () => {
+    for (const place of await RPC_COMMANDS.listPlaces()) {
+      if (place.in === "window") {
+        await messenger.windows.remove(place.id);
+      } else {
+        await messenger.tabs.remove(place.id);
+      }
     }
     return true;
+  },
+  resizeListWindow: async (width, height) => {
+    const { listWindow } = await messenger.storage.session.get("listWindow");
+    await messenger.windows.update(listWindow, { width, height });
+    return true;
+  },
+  // The window in front, as Thunderbird says.
+  focusedWindow: async () => {
+    const win = (await messenger.windows.getAll()).find(w => w.focused);
+    return win ? { id: win.id, type: win.type } : null;
+  },
+  // Clicks a subject in the full list, which opens that email.
+  listOpen: async id => {
+    const view = listViews()[0];
+    view.document.querySelector(`#rows tr[data-id="${id}"] .subject`).click();
+    await sleep(2000);
+    return view.document.getElementById("status").hidden ? null : view.document.getElementById("status").textContent;
   },
   // The full list: what it shows; optionally waits for a row to change, selects
   // rows, clicks a button in the bar, then Undo.

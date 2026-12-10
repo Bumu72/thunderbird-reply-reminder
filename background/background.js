@@ -681,7 +681,14 @@ async function openEmail(reminder) {
     }
     // Without a copy of its own to go by, the add-on lets Thunderbird look.
     const opened = messenger.messageDisplay.open(copy ? { messageId: copy.id } : { headerMessageId: reminder.messageId }).then(
-      () => "opened",
+      tab => {
+        // In a tab, Thunderbird leaves its window where it is: behind the
+        // full list, when that has a window of its own.
+        if (Number.isInteger(tab?.windowId)) {
+          messenger.windows.update(tab.windowId, { focused: true }).catch(() => {});
+        }
+        return "opened";
+      },
       e => {
         console.warn("Reply Reminder: could not open the email", e);
         return "missing";
@@ -1135,8 +1142,44 @@ async function changeActive(ids, changes) {
 }
 
 /** The full list, in a tab of the main window: the one already open, or a new one. */
+// The full list's window: its size at first, and the smallest it opens at.
+const LIST_SIZE = Object.freeze({ width: 1040, height: 720 });
+const LIST_MIN = Object.freeze({ width: 560, height: 400 });
+
+/**
+ * Where the list's window opens: at the size and place you left it, as long
+ * as that is on the screen; otherwise Thunderbird places it.
+ */
+function listWindowBounds(saved, screen) {
+  const number = value => typeof value === "number" && Number.isFinite(value);
+  const fit = (value, fallback, min, max) => Math.round(Math.max(min, Math.min(Math.max(min, max), number(value) ? value : fallback)));
+  const area = screen && number(screen.availWidth) && screen.availWidth > 0 && number(screen.availHeight) && screen.availHeight > 0 ? screen : null;
+  const bounds = {
+    width: fit(saved?.width, LIST_SIZE.width, LIST_MIN.width, area ? area.availWidth : 4000),
+    height: fit(saved?.height, LIST_SIZE.height, LIST_MIN.height, area ? area.availHeight : 3000),
+  };
+  if (area && number(saved?.left) && number(saved?.top)) {
+    const left = area.availLeft ?? 0;
+    const top = area.availTop ?? 0;
+    if (
+      saved.left >= left &&
+      saved.top >= top &&
+      saved.left + bounds.width <= left + area.availWidth &&
+      saved.top + bounds.height <= top + area.availHeight
+    ) {
+      bounds.left = Math.round(saved.left);
+      bounds.top = Math.round(saved.top);
+    }
+  }
+  return bounds;
+}
+
+/**
+ * Brings the full list to the front if it's open, in its window or in a tab.
+ * Otherwise opens it as set: in a window of its own, or in a tab.
+ */
 async function openList() {
-  const { listTab } = await messenger.storage.session.get("listTab");
+  const { listTab, listWindow } = await messenger.storage.session.get(["listTab", "listWindow"]);
   if (Number.isInteger(listTab)) {
     try {
       const tab = await messenger.tabs.update(listTab, { active: true });
@@ -1146,8 +1189,27 @@ async function openList() {
       // It has been closed.
     }
   }
-  const tab = await messenger.tabs.create({ url: messenger.runtime.getURL(LIST_PAGE) });
-  await messenger.storage.session.set({ listTab: tab.id });
+  if (Number.isInteger(listWindow)) {
+    try {
+      await messenger.windows.update(listWindow, { focused: true });
+      return;
+    } catch (e) {
+      // It has been closed.
+    }
+  }
+  const settings = await loadSettings();
+  if (settings.listOpensIn === "tab") {
+    const tab = await messenger.tabs.create({ url: messenger.runtime.getURL(LIST_PAGE) });
+    await messenger.storage.session.set({ listTab: tab.id });
+    return;
+  }
+  const { listBounds } = await messenger.storage.local.get("listBounds");
+  const win = await messenger.windows.create({
+    type: "popup",
+    url: messenger.runtime.getURL(`${LIST_PAGE}?in=window`),
+    ...listWindowBounds(listBounds, globalThis.screen),
+  });
+  await messenger.storage.session.set({ listWindow: win.id });
 }
 
 // ---------------------------------------------------------------------------

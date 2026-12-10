@@ -14,6 +14,7 @@ function fakeMessenger({ tab = { id: 7, type: "messageCompose" }, handler }) {
     window.__sent = [];
     window.__listeners = [];
     window.__session = {};
+    window.__local = {};
     window.__closed = false;
     window.__windowUpdates = [];
     window.close = () => { window.__closed = true; };
@@ -25,6 +26,11 @@ function fakeMessenger({ tab = { id: 7, type: "messageCompose" }, handler }) {
         session: {
           set: async items => {
             Object.assign(window.__session, JSON.parse(JSON.stringify(items)));
+          },
+        },
+        local: {
+          set: async items => {
+            Object.assign(window.__local, JSON.parse(JSON.stringify(items)));
           },
         },
       },

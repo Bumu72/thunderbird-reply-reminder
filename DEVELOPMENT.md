@@ -126,12 +126,24 @@ building and testing against Thunderbird 153 ESR.
   open (the background ignores that). Pages also receive what other pages send
   to the background, so the list reacts only to `{ type: "changed" }`, and
   loads again after a short pause, once for several changes in a row.
-- **"Show all reminders" comes back to the list's tab.** The list notes its
-  tab in session storage (`listTab`) when it opens; `openList` brings that tab
-  and its window to the front, or opens a new tab if it was closed.
 - **Thunderbird shows an address bar above every add-on page in a tab**, with
   its `moz-extension://` address: a content tab gets `tabtoolbar="true"` for any
-  page that isn't an `about:` page (`specialTabs.js`). An add-on can't hide it.
+  page that isn't an `about:` page (`specialTabs.js`). An add-on can't hide it,
+  and a space in the left-hand bar opens a content tab too. So the full list
+  opens in a window of its own (`windows.create`, type `popup`), unless
+  `listOpensIn` is `"tab"`.
+- **"Show all reminders" comes back to the list.** The background notes the
+  list's window in session storage (`listWindow`) when it opens one; in a tab,
+  the list notes its tab (`listTab`). `openList` brings that window or tab to
+  the front, or opens a new one if it was closed.
+- **The list's window opens where you left it.** In its own window, the list
+  notes its size and place (`listBounds`) after a resize and every two seconds,
+  since a page hears nothing when its window is moved. The next window opens
+  there if it fits on the screen the background sees (`screen.avail*`); a
+  window left on a monitor that's gone opens where Thunderbird puts it.
+- **An email opened in a tab stays behind the list's window**:
+  `messageDisplay.open` doesn't bring the main window forward. The add-on
+  focuses the window the email opened in.
 - **Undo puts reminders back as they were** (`restore`), with two exceptions: a
   reply that came in meanwhile wins, and putting back a reminder from the
   history never replaces the active reminder of the same email. Putting back

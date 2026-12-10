@@ -12,6 +12,11 @@ const { t } = I18n;
 const PAGE = 100;
 const TOAST_MS = 10000;
 const RELOAD_DELAY_MS = 250;
+// In a window of its own (rather than a tab), the list remembers its size and
+// place: after a resize, and every few seconds in case it was moved.
+const IN_WINDOW = new URLSearchParams(location.search).get("in") === "window";
+const BOUNDS_EVERY_MS = 2000;
+const BOUNDS_AFTER_RESIZE_MS = 400;
 
 const state = {
   reminders: [],
@@ -25,6 +30,8 @@ const state = {
   undo: null,
   toastTimer: null,
   reloadTimer: null,
+  // The window's size and place as last saved.
+  bounds: "",
 };
 
 const send = message => messenger.runtime.sendMessage(message);
@@ -331,6 +338,16 @@ async function undo() {
   await load();
 }
 
+/** Notes the window's size and place, for the next time it opens. */
+function saveBounds() {
+  const bounds = { width: window.outerWidth, height: window.outerHeight, left: window.screenX, top: window.screenY };
+  const text = JSON.stringify(bounds);
+  if (text !== state.bounds && bounds.width > 0 && bounds.height > 0) {
+    state.bounds = text;
+    messenger.storage.local.set({ listBounds: bounds }).catch(() => {});
+  }
+}
+
 async function init() {
   I18n.localize();
   document.title = t("listTitle");
@@ -388,14 +405,26 @@ async function init() {
     }
     return undefined;
   });
-  // So "Show all reminders" comes back to this tab rather than opening another.
-  try {
-    const tab = await messenger.tabs.getCurrent();
-    if (tab) {
-      await messenger.storage.session.set({ listTab: tab.id });
+  if (IN_WINDOW) {
+    // The background notes the window itself, when it opens it.
+    state.bounds = JSON.stringify({ width: window.outerWidth, height: window.outerHeight, left: window.screenX, top: window.screenY });
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(saveBounds, BOUNDS_AFTER_RESIZE_MS);
+    });
+    setInterval(saveBounds, BOUNDS_EVERY_MS);
+    window.addEventListener("pagehide", saveBounds);
+  } else {
+    // So "Show all reminders" comes back to this tab rather than opening another.
+    try {
+      const tab = await messenger.tabs.getCurrent();
+      if (tab) {
+        await messenger.storage.session.set({ listTab: tab.id });
+      }
+    } catch (e) {
+      // Not in a tab.
     }
-  } catch (e) {
-    // Not in a tab.
   }
 
   try {

@@ -190,17 +190,65 @@ async function main() {
   check("listAll gives history and active ones, with the settings", list.reminders.length === 3 && list.settings.historyDays === 365);
   check("…after checking what has become due (B's new reminder, Monday)", list.reminders.some(r => r.id === fresh.id && r.status === "due"));
 
-  // Opening the full list: one tab.
+  // Opening the full list: in a window of its own, by default.
+  const SCREEN = { availLeft: 0, availTop: 25, availWidth: 1440, availHeight: 875 };
+  bg.context.screen = SCREEN;
   await bg.send({ type: "openList" });
-  check("Show all reminders opens the list in a tab", bg.createdTabs.length === 1 && bg.createdTabs[0].url === "moz-extension://reply-reminder/reminders/list.html");
+  const win = bg.createdWindows.at(-1);
+  check(
+    `Show all reminders opens the list in a window of its own (${JSON.stringify(win)})`,
+    bg.createdWindows.length === 1 &&
+      win.type === "popup" &&
+      win.url === "moz-extension://reply-reminder/reminders/list.html?in=window" &&
+      win.width === 1040 &&
+      win.height === 720 &&
+      !("left" in win) &&
+      bg.createdTabs.length === 0
+  );
+  check("…and remembers which", (await bg.messenger.storage.session.get("listWindow")).listWindow === win.id);
+  let focusedBefore = bg.updatedWindows.length;
+  await bg.send({ type: "openList" });
+  check("again: that window comes to the front", bg.createdWindows.length === 1 && bg.updatedWindows.slice(focusedBefore).some(w => w.id === win.id && w.focused === true));
+  await bg.messenger.windows.remove(win.id);
+  // The list notes its window's size and place as you leave it.
+  await bg.messenger.storage.local.set({ listBounds: { width: 900, height: 600, left: 200, top: 100 } });
+  await bg.send({ type: "openList" });
+  const next = bg.createdWindows.at(-1);
+  check(
+    `once it's closed, a new window, as you left the last one (${JSON.stringify(next)})`,
+    bg.createdWindows.length === 2 && next.width === 900 && next.height === 600 && next.left === 200 && next.top === 100
+  );
+  await bg.messenger.windows.remove(next.id);
+
+  const bounds = (saved, screen) => JSON.stringify(bg.context.listWindowBounds(saved, screen));
+  check("its size at first", bounds(undefined, SCREEN) === '{"width":1040,"height":720}');
+  check("left on a screen that's gone: Thunderbird places it", bounds({ width: 900, height: 600, left: 2000, top: 100 }, SCREEN) === '{"width":900,"height":600}');
+  check("…or partly off the screen", bounds({ width: 900, height: 600, left: 700, top: 100 }, SCREEN) === '{"width":900,"height":600}');
+  check("too small or too big: fitted", bounds({ width: 100, height: 5000 }, SCREEN) === '{"width":560,"height":875}');
+  check("nonsense: ignored", bounds({ width: "x", height: null, left: NaN, top: 3 }, SCREEN) === '{"width":1040,"height":720}');
+  check("no screen known: the size only", bounds({ width: 900, height: 600, left: 10, top: 10 }, undefined) === '{"width":900,"height":600}');
+
+  // In a tab, if you prefer.
+  check("settings: the list opens in a window, or a tab", ReminderSettings.normalize({}).listOpensIn === "window" && ReminderSettings.normalize({ listOpensIn: "tab" }).listOpensIn === "tab" && ReminderSettings.normalize({ listOpensIn: "x" }).listOpensIn === "window");
+  await bg.messenger.storage.local.set({ settings: { dateFormat: "d-mon", timeFormat: "24h", listOpensIn: "tab" } });
+  await bg.send({ type: "openList" });
+  check("set to a tab: Show all reminders opens it in a tab", bg.createdTabs.length === 1 && bg.createdTabs[0].url === "moz-extension://reply-reminder/reminders/list.html" && bg.createdWindows.length === 2);
   const tabId = bg.createdTabs[0].id;
   check("…and remembers which", (await bg.messenger.storage.session.get("listTab")).listTab === tabId);
+  focusedBefore = bg.updatedWindows.length;
   await bg.send({ type: "openList" });
   check("again: the same tab comes to the front", bg.createdTabs.length === 1 && bg.updatedTabs.some(u => u.id === tabId && u.active === true));
-  check("…in a window brought to the front", bg.updatedWindows.some(w => w.id === 1 && w.focused === true));
+  check("…in a window brought to the front", bg.updatedWindows.slice(focusedBefore).some(w => w.id === 1 && w.focused === true));
   bg.closeTab(tabId);
   await bg.send({ type: "openList" });
   check("once it's closed, a new tab", bg.createdTabs.length === 2);
+  await bg.messenger.storage.local.set({ settings: { dateFormat: "d-mon", timeFormat: "24h" } });
+
+  // An email opened from the list: its window comes to the front, as the
+  // list may have a window of its own.
+  focusedBefore = bg.updatedWindows.length;
+  const opened = await bg.send({ type: "open", id: fresh.id });
+  check(`opening an email from the list brings its window to the front (${JSON.stringify(opened)})`, opened.ok && bg.updatedWindows.slice(focusedBefore).some(w => w.id === 1 && w.focused === true));
 
   // History: kept for a year by default, trimmed once a day.
   check("settings: the history is kept for 30, 90, 365 days or forever", ReminderSettings.normalize({ historyDays: 45 }).historyDays === 365 && ReminderSettings.normalize({ historyDays: 0 }).historyDays === 0);

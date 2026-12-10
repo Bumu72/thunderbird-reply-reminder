@@ -122,7 +122,7 @@ const check = (name, cond) => {
 };
 
 // The fake background keeps the reminders in the page.
-async function open(browser, { reminders = REMINDERS, settings = SETTINGS, scheme = "light", openOk = true, width = 1100 } = {}) {
+async function open(browser, { reminders = REMINDERS, settings = SETTINGS, scheme = "light", openOk = true, width = 1100, inWindow = false } = {}) {
   const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width, height: 800 }, locale: "en-GB", timezoneId: "Europe/Berlin" });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
@@ -162,7 +162,7 @@ async function open(browser, { reminders = REMINDERS, settings = SETTINGS, schem
     return { ok: false };
   }`;
   await page.addInitScript(fakeMessenger({ handler, tab: { id: 42, type: "content" } }));
-  await page.goto(URL);
+  await page.goto(inWindow ? `${URL}?in=window` : URL);
   await page.waitForFunction(() => window.__sent.some(m => m.type === "listAll"));
   await page.waitForTimeout(50);
   return { ctx, page };
@@ -367,6 +367,18 @@ const row = id => `#rows tr[data-id="${id}"]`;
     const { ctx, page } = await open(browser, { reminders: [], settings: { ...SETTINGS, historyDays: 0 } });
     check("no reminders: explained, no table", (await page.isVisible("#no-reminders")) && (await page.isHidden("#table-wrap")) && (await page.isHidden("#no-match")));
     check("history line, forever", (await page.textContent("#history-note")) === "History keeps replied and done reminders.");
+    await ctx.close();
+  }
+
+  {
+    // In a window of its own: it notes the window's size and place, not a tab.
+    const { ctx, page } = await open(browser, { inWindow: true });
+    check("in its own window, it doesn't note a tab", !("listTab" in (await page.evaluate(() => window.__session))));
+    await page.setViewportSize({ width: 900, height: 640 });
+    await page.waitForFunction(() => window.__local.listBounds, null, { timeout: 5000 });
+    const saved = await page.evaluate(() => window.__local.listBounds);
+    const outer = await page.evaluate(() => ({ width: window.outerWidth, height: window.outerHeight }));
+    check(`…after a resize, it notes its size and place (${JSON.stringify(saved)})`, saved.width === outer.width && saved.height === outer.height && Number.isInteger(saved.left) && Number.isInteger(saved.top));
     await ctx.close();
   }
 

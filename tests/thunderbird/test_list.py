@@ -1,12 +1,14 @@
 """Step 4 in a real Thunderbird 153: Snooze, Done and Undo in the Reminders
-popup, "Show all reminders", and the full list in its own tab.
+popup, "Show all reminders", and the full list.
 
 Done and Snooze in the popup take the No reply tag off, also on the mail
 server, and Undo puts it back. "Show all reminders" opens the full list in a
-tab, and comes back to that tab rather than opening another. The list loads
-again by itself when a reply comes in; Done and Remove work on the rows you
-select, with Undo. The history keeps replied and done reminders for as long
-as the settings say.
+window of its own, without an address bar, and comes back to that window
+rather than opening another; set to, it opens in a tab instead. The list
+loads again by itself when a reply comes in; Done and Remove work on the
+rows you select, with Undo. An email opened from it comes to the front. The
+history keeps replied and done reminders for as long as the settings say,
+and the window opens again at the size you left it.
 
 Thunderbird checks all folders for new mail (mail.check_all_imap_folders_for_new),
 as the user has set it up.
@@ -22,6 +24,21 @@ from test_sent import ANNA, LUCIA, ME, new_id, raw  # noqa: E402
 
 WORK = work_dir("list")
 DAY_MS = 86_400_000
+
+# Address bars in the windows showing the full list: Thunderbird's content
+# tabs have one, a window of the add-on's own doesn't.
+ADDRESS_BARS = """
+  const out = [];
+  for (const win of Services.wm.getEnumerator(null)) {
+    if (win.document.title.startsWith("Reminders")) {
+      out.push({
+        windowType: win.document.documentElement.getAttribute("windowtype"),
+        addressBars: [...win.document.querySelectorAll(".contentTabUrlInput, .contentTabAddress, #urlbar")].filter(el => el.checkVisibility()).length,
+      });
+    }
+  }
+  return out;
+"""
 
 
 def main():
@@ -94,11 +111,17 @@ def main():
         check("…and the button shows no count", wait_until(lambda: rpc("badge")["text"] == "", 10, 0.5), rpc("badge"))
 
         print("Show all reminders")
+        handles = set(s.m.handles())
         r = rpc("showAll")
         check(f"the link: {r.get('label')}", r.get("label") == "Show all reminders", r)
         check("…closes the popup", r.get("closed"), r)
-        tabs = wait_until(lambda: rpc("listTabs") or None, 30, 0.5) or []
-        check(f"…and opens the full list in a tab ({tabs})", len(tabs) == 1 and tabs[0]["active"] and tabs[0]["type"] == "content", tabs)
+        places = wait_until(lambda: rpc("listPlaces") or None, 30, 0.5) or []
+        check(f"…and opens the full list in a window of its own ({places})",
+              len(places) == 1 and places[0]["in"] == "window" and places[0]["type"] == "popup" and places[0]["title"] == "Reminders", places)
+        bars = s.m.js(ADDRESS_BARS)
+        check(f"…without an address bar ({bars})", bars and all(b["addressBars"] == 0 for b in bars), bars)
+        check(f"…at its usual size ({places[0].get('width') if places else None} × {places[0].get('height') if places else None})",
+              places and places[0]["width"] == 1040 and places[0]["height"] == 720, places)
         page = rpc("listPage", {})
         order = [(row["subject"], row["status"]) for row in page.get("rows", [])]
         check(f"…titled {page.get('title')!r}", page.get("title") == "Reminders" and page.get("heading") == "All reminders", page)
@@ -109,13 +132,16 @@ def main():
               page.get("rows") and page["rows"][0]["to"] == "To Anna Weber <anna.weber@example.com>", page)
         check(f"…and how long the history is kept: {page.get('history')}", page.get("history") == "History keeps replied and done reminders for 1 year.", page)
         check("…without a sideways scrollbar", page.get("overflowX") is False, page)
-        s.screenshot("list")
+        added = [h for h in s.m.handles() if h not in handles]
+        if added:
+            s.screenshot("list-window", added[0])
 
-        rpc("activate", tab["tabId"])
-        check("the mail tab in front", wait_until(lambda: not rpc("listTabs")[0]["active"], 10, 0.5), rpc("listTabs"))
+        rpc("focusMain")
         rpc("handle", "openList", {})
-        again = wait_until(lambda: (x := rpc("listTabs")) and x[0]["active"] and x, 10, 0.5) or rpc("listTabs")
-        check(f"Show all reminders again brings the same tab to the front ({again})", [t["id"] for t in again] == [tabs[0]["id"]] and again[0]["active"], again)
+        time.sleep(1)
+        again = rpc("listPlaces")
+        check(f"Show all reminders again comes back to that window, rather than opening another ({again})",
+              [p["id"] for p in again] == [places[0]["id"]], again)
 
         print("A reply comes in while the list is open")
         append("INBOX", raw("Re: List test: offer", ANNA, ME, new_id(), refs=offer, body="Yes, go ahead."))
@@ -124,6 +150,13 @@ def main():
         page = rpc("listPage", {"waitFor": {"id": ids[offer], "status": "Replied"}})
         row = next((x for x in page.get("rows", []) if x["id"] == ids[offer]), {})
         check(f"…and the list shows it by itself: {row.get('status')}, {row.get('note')}", row.get("status") == "Replied" and row.get("note"), page)
+
+        print("Opening an email from the list")
+        shown_before = rpc("displayedMessages")
+        status = rpc("listOpen", ids[offer])
+        check("clicking its subject opens it", wait_until(lambda: offer in rpc("displayedMessages"), 20, 0.5) and status is None, (status, shown_before, rpc("displayedMessages")))
+        front = rpc("focusedWindow")
+        check(f"…in front of the list ({front})", front and front["type"] != "popup", front)
 
         print("Done and Remove on the rows you select")
         r = rpc("listPage", {"select": [ids[photos], ids[contract]], "click": "bulk-done"})
@@ -147,12 +180,35 @@ def main():
         check(f"…and the list drops it: {page.get('counts')}", all(x["id"] != ids[contract] for x in page.get("rows", [{"id": ids[contract]}])), page)
         check(f"…saying so: {page.get('history')}", page.get("history") == "History keeps replied and done reminders for 30 days.", page)
 
-        print("Closing the list")
-        rpc("closeListTabs")
-        check("the tab is closed", wait_until(lambda: rpc("listTabs") == [], 10, 0.5), rpc("listTabs"))
+        print("The window's size is remembered")
+        rpc("resizeListWindow", 900, 640)
+        saved = wait_until(lambda: (x := rpc("stored", "listBounds")) and x.get("width") == 900 and x, 15, 0.5) or rpc("stored", "listBounds")
+        check(f"the list notes its new size ({saved})", saved and saved.get("width") == 900 and saved.get("height") == 640, saved)
+        rpc("closeList")
+        check("closed", wait_until(lambda: rpc("listPlaces") == [], 10, 0.5), rpc("listPlaces"))
         rpc("handle", "openList", {})
-        later = wait_until(lambda: rpc("listTabs") or None, 30, 0.5) or []
-        check(f"Show all reminders then opens a new one ({later})", len(later) == 1 and later[0]["id"] != tabs[0]["id"] and later[0]["active"], later)
+        later = wait_until(lambda: rpc("listPlaces") or None, 30, 0.5) or []
+        check(f"Show all reminders then opens a new window, at that size ({later})",
+              len(later) == 1 and later[0]["in"] == "window" and later[0]["id"] != places[0]["id"] and later[0]["width"] == 900 and later[0]["height"] == 640, later)
+
+        print("In a tab, if you prefer")
+        rpc("closeList")
+        wait_until(lambda: rpc("listPlaces") == [], 10, 0.5)
+        rpc("setSettings", {"listOpensIn": "tab"})
+        rpc("handle", "openList", {})
+        tabs = wait_until(lambda: rpc("listPlaces") or None, 30, 0.5) or []
+        check(f"it opens in a tab ({tabs})", len(tabs) == 1 and tabs[0]["in"] == "tab" and tabs[0]["type"] == "content" and tabs[0]["active"], tabs)
+        check("…with the list in it", rpc("listPage", {}).get("heading") == "All reminders")
+        rpc("activate", tab["tabId"])
+        check("the mail tab in front", wait_until(lambda: not rpc("listPlaces")[0]["active"], 10, 0.5), rpc("listPlaces"))
+        rpc("handle", "openList", {})
+        again = wait_until(lambda: (x := rpc("listPlaces")) and x[0]["active"] and x, 10, 0.5) or rpc("listPlaces")
+        check(f"Show all reminders again brings the same tab to the front ({again})", [t["id"] for t in again] == [tabs[0]["id"]] and again[0]["active"], again)
+        rpc("closeList")
+        check("the tab is closed", wait_until(lambda: rpc("listPlaces") == [], 10, 0.5), rpc("listPlaces"))
+        rpc("handle", "openList", {})
+        later = wait_until(lambda: rpc("listPlaces") or None, 30, 0.5) or []
+        check(f"Show all reminders then opens a new one ({later})", len(later) == 1 and later[0]["in"] == "tab" and later[0]["id"] != tabs[0]["id"] and later[0]["active"], later)
 
         log = open(os.path.join(WORK, "tb.log"), errors="replace").read()
         problems = [line for line in log.splitlines() if "Reply Reminder" in line and ("Error" in line or "could not" in line)]

@@ -13,6 +13,10 @@
   <body class="reminders">
     <header class="head">
       <h1 data-i18n="remindersHeading"></h1>
+      <button type="button" class="link all-link" id="show-all">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>
+        <span data-i18n="showAll"></span>
+      </button>
     </header>
 
     <p class="empty" id="empty" data-i18n="noReminders" hidden></p>
@@ -29,13 +33,6 @@
     </section>
 
     <p class="status" id="status" role="status" hidden></p>
-
-    <div class="all-row">
-      <button type="button" class="link" id="show-all">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>
-        <span data-i18n="showAll"></span>
-      </button>
-    </div>
 
     <div class="toast" id="toast" role="status" hidden>
       <span id="toast-text"></span>

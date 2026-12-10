@@ -11,6 +11,8 @@
   --accent: #0b4cb4;
   --accent-hover: #0a3f96;
   --accent-text: #ffffff;
+  /* Links: the accent where it reads well as text. */
+  --link: #0b4cb4;
   --focus: #0b4cb4;
   --field-bg: #ffffff;
   --danger: #b91c1c;
@@ -32,6 +34,7 @@
     --accent: #1f6fd6;
     --accent-hover: #2b7de6;
     --accent-text: #ffffff;
+    --link: #8ab4f8;
     --focus: #58a6ff;
     --field-bg: #18181b;
     --danger: #f87171;
@@ -638,6 +641,17 @@ body.reminders {
   font-weight: 600;
 }
 
+/* Show all reminders, at the top right of the Reminders popup. */
+.head .all-link {
+  margin-right: -6px;
+  color: var(--link);
+  font-weight: 500;
+}
+
+.head .all-link:hover:not(:disabled) {
+  color: var(--link);
+}
+
 .section {
   margin: 10px 8px 4px;
   color: var(--muted);
@@ -873,12 +887,6 @@ body.reminders {
 }
 
 /* "Show all reminders" */
-.all-row {
-  margin: 8px 2px 2px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-}
-
 .toast {
   position: sticky;
   bottom: 0;
