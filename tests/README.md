@@ -4,7 +4,7 @@ Two kinds of tests:
 
 | Folder | What it checks | Needs |
 | --- | --- | --- |
-| `node/` | Working days and due times, formats and settings; recognising replies, automatic replies, receipts and bounces from sample headers; the background script with a fake Thunderbird (setting a reminder, what's stored when an email is sent, the Outbox, failed sends, closed windows; new mail in any folder, due reminders, the last search, tags, the count and the notification); reminders on emails you already sent: the Remind button above an email, the right-click item and its window, replies that were already there; Snooze, Done, Remove, Undo and the history; the Remind and Reminders popups and the full list in a browser with a fake Thunderbird API; the installable file. A few seconds. | Node.js and Playwright |
+| `node/` | Working days and due times, formats and settings; recognising replies, automatic replies, receipts and bounces from sample headers; the background script with a fake Thunderbird (setting a reminder, what's stored when an email is sent, the Outbox, failed sends, closed windows; new mail in any folder, due reminders, the last search, tags, the count and the notification); reminders on emails you already sent: the Remind button above an email, the right-click item and its window, replies that were already there; Snooze, Done, Remove, Undo and the history; Write follow-up, Remind on for every new email, and settings taking effect; the Remind and Reminders popups, the full list and the settings page in a browser with a fake Thunderbird API; the installable file. Under a minute. | Node.js and Playwright |
 | `thunderbird/` | The real thing: a headless Thunderbird 153 with the add-on installed and a test mail server. | Linux, root, and `setup.sh` once |
 
 ## Run them
@@ -112,8 +112,8 @@ if they had been sent from another device, and checks:
 `thunderbird/test_list.py` sets reminders on three emails in Sent, makes two
 of them due, and checks:
 
-- the Reminders popup offers Open, Snooze and Done on due reminders, and
-  "Show all reminders"
+- the Reminders popup offers Open, Write follow-up, Snooze and Done on due
+  reminders, and "Show all reminders"
 - Done and Snooze in the popup take the No reply tag off, also on the IMAP
   server, and change the count; Undo puts the reminder and its tag back
 - "Show all reminders" opens the full list in a window of its own, without an
@@ -129,9 +129,35 @@ of them due, and checks:
 - set to open in a tab, the list does, and "Show all reminders" brings that
   same tab to the front; after the tab is closed, it opens a new one
 
+`thunderbird/test_settings.py` puts an email to Anna, with Lucía in Cc, into
+Sent, makes its reminder due, and checks:
+
+- Write follow-up in the Reminders popup opens Reply all to that email: to
+  Anna, Cc Lucía, from the same identity, with Remind already on for the same
+  delay and the same note, and a line saying what it follows
+- while it's open, the popup says "Follow-up open" and doesn't open a second
+  one
+- sending it: the email answers yours (In-Reply-To, References), goes to both,
+  and has nothing added; the reminder moves to it, the first one ends as
+  followed up, and its No reply tag comes off, also on the IMAP server; the
+  full list shows both
+- a late reply to the first email, dated before the follow-up, doesn't end
+  the follow-up's reminder; a newer one does
+- closing a follow-up without sending leaves the reminder due
+- with Remind on for every new email, a new email starts with the chosen
+  delay and sending it sets the reminder; Don't remind me still turns it off
+- the settings open in a window of their own without an address bar, show
+  the settings as they are, and come back to that window; choosing "Open the
+  full list" there makes a click on the Reminders button open the list; a
+  changed choice shows in the Remind popup; the window reopens at the size you
+  left it; set to, the settings open in a tab
+- the settings also show inside Add-ons and Themes
+
 Each run keeps Thunderbird's profile and log in `TEST_HOME/runs/compose/`,
-`TEST_HOME/runs/replies/`, `TEST_HOME/runs/sent/` and `TEST_HOME/runs/list/`
-(with a screenshot of the list's window) for a look afterwards.
+`TEST_HOME/runs/replies/`, `TEST_HOME/runs/sent/`, `TEST_HOME/runs/list/`
+(with a screenshot of the list's window) and `TEST_HOME/runs/settings/` (with
+screenshots of the follow-up, the settings window and Add-ons and Themes) for
+a look afterwards.
 
 ## Files
 
@@ -141,13 +167,15 @@ Each run keeps Thunderbird's profile and log in `TEST_HOME/runs/compose/`,
 | `node/replies.test.js` | Recognising replies: references, automatic replies in five languages, read receipts, delivery reports and bounces, subjects. |
 | `node/background.test.js` | The background script, loaded the way Thunderbird loads it, with `fake-thunderbird.js` standing in for Thunderbird: setting reminders and sending. |
 | `node/watch.test.js` | The same, with emails in folders: new mail, bounces, due reminders, the last search, tags, the count, the notification, a search that never answers. |
-| `node/compose-popup.test.js` | The Remind popup: choices and dates, the note, Pick date & time, Don't remind me, errors. |
+| `node/compose-popup.test.js` | The Remind popup: choices and dates, the note, Pick date & time, Don't remind me, the line in a follow-up, errors. |
 | `node/sent.test.js` | Reminders on emails you already sent, with the fake Thunderbird: the Remind button above an email (on, off, its label), setting and changing reminders from it, a hidden email header, replies that were already there, the right-click item and its window. |
 | `node/display-popup.test.js` | The Remind popup above an email, and the window for several emails: the email, "already replied", choices, notes, Don't remind me, errors. |
 | `node/actions.test.js` | Snooze, Done, Remove and Undo in the background, with the fake Thunderbird, one reminder or several: what changes, what Undo puts back, a reply meanwhile; opening the full list in its window (where you left it) or a tab, or coming back to it; clearing out the history. |
-| `node/reminders-popup.test.js` | The Reminders popup: due and waiting, names with addresses, bounces, "wrote to you separately", "auto-reply ignored", open, remove and Undo; Open, Snooze (with Pick date & time) and Done on due reminders; Show all reminders. |
-| `node/list-page.test.js` | The full list: what each row shows, the order, search, All, Due, Waiting and History, selecting, Snooze, Done and Remove with Undo, opening an email, 100 rows at a time, loading again after a change, its window's size and place, a narrow tab. |
-| `node/package.test.js` | The installable file: `build.sh` packages every file of the add-on and nothing else (no tests, notes or icon source), every file the manifest, pages and scripts refer to is in it, and every text they ask for exists. It runs `build.sh`. |
+| `node/followup.test.js` | Write follow-up with the fake Thunderbird: Reply all with the same delay and note, coming back to an open one, sending it (the reminder moves, the first one ends), replies to either email and late ones, follow-ups of follow-ups, Don't remind me in a follow-up, closing it; Remind on for every new email; settings taking effect (what the Reminders button opens, tags, count, history) and opening the settings. |
+| `node/reminders-popup.test.js` | The Reminders popup: due and waiting, names with addresses, bounces, "wrote to you separately", "auto-reply ignored", open, remove and Undo; Open, Write follow-up (or Follow-up open), Snooze (with Pick date & time) and Done on due reminders; Show all reminders and the settings gear. |
+| `node/list-page.test.js` | The full list: what each row shows, the order, search, All, Due, Waiting and History, selecting, Snooze, Done and Remove with Undo, Write follow-up and its traces ("followed up", "follow-up"), the Settings link, opening an email, 100 rows at a time, loading again after a change, its window's size and place, a narrow tab. |
+| `node/options-page.test.js` | The settings page: the defaults, switches and choices saving at once, wrong or repeated choices, adding and removing choices, which choice new emails start with, the time, a shorter history asking first, changes made elsewhere, a failed save, where it's open (window, tab, Add-ons and Themes), narrow layouts, dark mode. |
+| `node/package.test.js` | The installable file: `build.sh` packages every file of the add-on and nothing else (no tests, notes or icon source), every file the manifest, pages and scripts refer to is in it, and every text the manifest, pages and scripts ask for exists. It runs `build.sh`. |
 | `node/fake-thunderbird.js`, `node/popup-fake.js` | The fakes of Thunderbird's add-on API used above. |
 | `setup.sh` | Installs Thunderbird 153 ESR and the test mail server (Linux, root). |
 | `run-all.sh` | Runs everything, or with `--quick` only the Node tests. |
@@ -155,6 +183,7 @@ Each run keeps Thunderbird's profile and log in `TEST_HOME/runs/compose/`,
 | `thunderbird/test_replies.py` | Step 2 in a real Thunderbird: replies in any folder, out-of-office replies, bounces, due reminders, tags, the count, opening emails in a window. |
 | `thunderbird/test_sent.py` | Step 3 in a real Thunderbird: the Remind button above an email and its popup, replies that were already there, the right-click item and its window for two emails. |
 | `thunderbird/test_list.py` | Step 4 in a real Thunderbird: Snooze, Done and Undo in the Reminders popup, the full list in its window (or a tab), a reply while it's open, opening an email from it, Done and Remove on selected rows, the history, the window's size. |
+| `thunderbird/test_settings.py` | Step 4 in a real Thunderbird: Write follow-up (Reply all, sending it, replies to either email, closing it), Remind on for every new email, the settings page in its window, a tab and Add-ons and Themes, and changes taking effect. |
 | `thunderbird/harness.py` | Starts Thunderbird and the test servers; checks, waits, IMAP helpers. |
 | `thunderbird/rpc.js` | The test channel added to the installed copy of the add-on. |
 | `thunderbird/mn.py` | A small Marionette client. |

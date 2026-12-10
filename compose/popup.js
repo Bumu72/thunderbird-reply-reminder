@@ -11,12 +11,26 @@ const { showStatus, setBusy } = RemindForm;
 const state = {
   tabId: null,
   pending: null, // { choice, note } set for this email, or null
+  // For a follow-up: the earlier email, { subject, sentAt }.
+  followUpOf: null,
   form: null,
 };
 
 const send = message => messenger.runtime.sendMessage(message);
 
+/** A follow-up: the earlier email's reminder moves here, or ends if this one has none. */
+function renderFollowUp() {
+  const earlier = state.followUpOf;
+  $("follow-note").hidden = !earlier;
+  if (earlier) {
+    const subject = earlier.subject || t("noSubject");
+    const sent = T.formatDayDate(new Date(earlier.sentAt), state.form.now);
+    $("follow-note").textContent = t(state.pending?.choice ? "followUpNote" : "followUpNoteOff", subject, sent);
+  }
+}
+
 function renderArmed() {
+  renderFollowUp();
   const choice = state.pending?.choice;
   $("armed").hidden = !choice;
   if (choice) {
@@ -50,6 +64,7 @@ async function clearChoice() {
   try {
     await send({ type: "clearChoice", tabId: state.tabId });
     state.pending = null;
+    // A follow-up stays one; its earlier email's reminder now just ends.
     renderArmed();
     state.form.setChosen(null);
     state.form.setNote("");
@@ -92,6 +107,7 @@ async function init() {
   }
   const settings = response?.settings;
   state.pending = response?.pending ?? null;
+  state.followUpOf = response?.followUpOf ?? null;
   if (!settings) {
     setBusy(true);
     showStatus(t("saveFailed"), "error");

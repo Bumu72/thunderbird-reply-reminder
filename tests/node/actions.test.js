@@ -232,7 +232,7 @@ async function main() {
   check("settings: the list opens in a window, or a tab", ReminderSettings.normalize({}).listOpensIn === "window" && ReminderSettings.normalize({ listOpensIn: "tab" }).listOpensIn === "tab" && ReminderSettings.normalize({ listOpensIn: "x" }).listOpensIn === "window");
   await bg.messenger.storage.local.set({ settings: { dateFormat: "d-mon", timeFormat: "24h", listOpensIn: "tab" } });
   await bg.send({ type: "openList" });
-  check("set to a tab: Show all reminders opens it in a tab", bg.createdTabs.length === 1 && bg.createdTabs[0].url === "moz-extension://reply-reminder/reminders/list.html" && bg.createdWindows.length === 2);
+  check("set to a tab: Show all reminders opens it in a tab", bg.createdTabs.length === 1 && bg.createdTabs[0].url === "moz-extension://reply-reminder/reminders/list.html?in=tab" && bg.createdWindows.length === 2);
   const tabId = bg.createdTabs[0].id;
   check("…and remembers which", (await bg.messenger.storage.session.get("listTab")).listTab === tabId);
   focusedBefore = bg.updatedWindows.length;

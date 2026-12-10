@@ -55,6 +55,23 @@ body.page {
   font-weight: 600;
 }
 
+.settings-link {
+  min-height: 32px;
+  padding: 4px 10px;
+  color: var(--link);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.settings-link:hover:not(:disabled) {
+  color: var(--link);
+}
+
+.settings-link svg {
+  width: 16px;
+  height: 16px;
+}
+
 /* Search and the All, Due, Waiting, History buttons */
 .tools {
   display: flex;
@@ -157,6 +174,13 @@ body.page {
 
 .bulk .secondary:disabled {
   opacity: 0.5;
+}
+
+/* Write follow-up, for one reminder: as tall as the buttons next to it. */
+.bulk .primary {
+  min-height: 30px;
+  padding: 3px 12px;
+  font-size: 13px;
 }
 
 #bulk-snooze[aria-expanded="true"] {

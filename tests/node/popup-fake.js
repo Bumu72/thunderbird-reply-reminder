@@ -7,14 +7,25 @@ const path = require("path");
 const fs = require("fs");
 const { ADDON, MESSAGES, getMessage } = require("./fake-thunderbird");
 
-function fakeMessenger({ tab = { id: 7, type: "messageCompose" }, handler }) {
+function fakeMessenger({ tab = { id: 7, type: "messageCompose" }, handler, local = {} }) {
   return `
     const MESSAGES = ${JSON.stringify(MESSAGES)};
     ${getMessage.toString()}
     window.__sent = [];
     window.__listeners = [];
     window.__session = {};
-    window.__local = {};
+    window.__local = ${JSON.stringify(local)};
+    window.__storageListeners = [];
+    // What storage.local.set changes, as storage.onChanged reports it.
+    window.__changeLocal = items => {
+      const copy = JSON.parse(JSON.stringify(items));
+      const changes = {};
+      for (const [key, value] of Object.entries(copy)) {
+        changes[key] = { oldValue: window.__local[key], newValue: value };
+      }
+      Object.assign(window.__local, copy);
+      setTimeout(() => window.__storageListeners.forEach(listener => listener(changes, "local")), 0);
+    };
     window.__closed = false;
     window.__windowUpdates = [];
     window.close = () => { window.__closed = true; };
@@ -29,10 +40,20 @@ function fakeMessenger({ tab = { id: 7, type: "messageCompose" }, handler }) {
           },
         },
         local: {
+          get: async keys => {
+            const names = typeof keys === "string" ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys || window.__local);
+            const out = {};
+            for (const name of names) {
+              if (name in window.__local) out[name] = JSON.parse(JSON.stringify(window.__local[name]));
+            }
+            return out;
+          },
           set: async items => {
-            Object.assign(window.__local, JSON.parse(JSON.stringify(items)));
+            if (window.__failLocalSet) throw new Error("storage is full");
+            window.__changeLocal(items);
           },
         },
+        onChanged: { addListener: listener => window.__storageListeners.push(listener) },
       },
       windows: {
         getCurrent: async () => ({ id: 3, height: window.__windowHeight ?? window.outerHeight }),

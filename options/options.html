@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title data-i18n="settingsTitle">Reply Reminder settings</title>
+    <link rel="icon" href="../icons/addon-32.png" />
+    <link rel="stylesheet" href="../shared/popup.css" />
+    <link rel="stylesheet" href="options.css" />
+    <script src="../shared/i18n.js" defer></script>
+    <script src="../shared/time.js" defer></script>
+    <script src="../shared/settings.js" defer></script>
+    <script src="../shared/remind-form.js" defer></script>
+    <script src="../shared/page.js" defer></script>
+    <script src="options.js" defer></script>
+  </head>
+  <body class="page settings">
+    <main class="wrap">
+      <header class="page-head">
+        <h1 data-i18n="settingsHeading"></h1>
+        <p class="saved" id="saved" role="status" aria-live="polite"></p>
+      </header>
+      <p class="lead" data-i18n="settingsPrivacy"></p>
+
+      <!-- Where reminders show -->
+      <section class="card" aria-labelledby="h-show">
+        <h2 id="h-show" data-i18n="setShowHeading"></h2>
+        <p class="sub" data-i18n="setShowSub"></p>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="badge" data-i18n="setBadge"></label>
+            <span class="row-desc" id="badge-desc" data-i18n="setBadgeDesc"></span>
+          </div>
+          <input type="checkbox" role="switch" class="switch" id="badge" data-key="badge" aria-describedby="badge-desc" />
+        </div>
+        <fieldset class="row choices-of">
+          <legend class="row-title" data-i18n="setClickOpens"></legend>
+          <label class="radio"><input type="radio" name="clickOpens" value="popup" /><span data-i18n="setClickPopup"></span></label>
+          <label class="radio"><input type="radio" name="clickOpens" value="list" /><span data-i18n="setClickList"></span></label>
+        </fieldset>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="tagNoReply" data-i18n="setTagNoReply"></label>
+            <span class="row-desc" id="tagNoReply-desc" data-i18n="setTagNoReplyDesc"></span>
+          </div>
+          <input type="checkbox" role="switch" class="switch" id="tagNoReply" data-key="tagNoReply" aria-describedby="tagNoReply-desc" />
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="tagWaiting" data-i18n="setTagWaiting"></label>
+            <span class="row-desc" id="tagWaiting-desc" data-i18n="setTagWaitingDesc"></span>
+          </div>
+          <input type="checkbox" role="switch" class="switch" id="tagWaiting" data-key="tagWaiting" aria-describedby="tagWaiting-desc" />
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="notify" data-i18n="setNotify"></label>
+            <span class="row-desc" id="notify-desc" data-i18n="setNotifyDesc"></span>
+          </div>
+          <input type="checkbox" role="switch" class="switch" id="notify" data-key="notify" aria-describedby="notify-desc" />
+        </div>
+        <fieldset class="row choices-of">
+          <legend class="row-title" data-i18n="setOpensIn"></legend>
+          <label class="radio"><input type="radio" name="listOpensIn" value="window" /><span data-i18n="setOpensInWindow"></span></label>
+          <label class="radio"
+            ><input type="radio" name="listOpensIn" value="tab" /><span
+              ><span data-i18n="setOpensInTab"></span> <span class="row-desc" data-i18n="setOpensInTabDesc"></span></span
+          ></label>
+        </fieldset>
+      </section>
+
+      <!-- New emails -->
+      <section class="card" aria-labelledby="h-new">
+        <h2 id="h-new" data-i18n="setNewHeading"></h2>
+        <p class="sub" data-i18n="setNewSub"></p>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="remindByDefault" data-i18n="setByDefault"></label>
+            <span class="row-desc" id="remindByDefault-desc" data-i18n="setByDefaultDesc"></span>
+          </div>
+          <input type="checkbox" role="switch" class="switch" id="remindByDefault" data-key="remindByDefault" aria-describedby="remindByDefault-desc" />
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="default-choice" data-i18n="setDefaultChoice"></label>
+          </div>
+          <select id="default-choice" class="field"></select>
+        </div>
+      </section>
+
+      <!-- Choices in the popup -->
+      <section class="card" aria-labelledby="h-choices">
+        <h2 id="h-choices" data-i18n="setChoicesHeading"></h2>
+        <p class="sub" id="choices-sub"></p>
+        <ol class="choice-list" id="choice-list"></ol>
+        <p class="error" id="choices-error" role="alert" hidden></p>
+        <button type="button" class="link add-choice" id="add-choice">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
+          <span data-i18n="setAddChoice"></span>
+        </button>
+      </section>
+
+      <!-- Timing -->
+      <section class="card" aria-labelledby="h-timing">
+        <h2 id="h-timing" data-i18n="setTimingHeading"></h2>
+        <p class="sub" data-i18n="setTimingSub"></p>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="workingDaysOnly" data-i18n="setWorkdays"></label>
+            <span class="row-desc" id="workingDaysOnly-desc" data-i18n="setWorkdaysDesc"></span>
+          </div>
+          <input type="checkbox" role="switch" class="switch" id="workingDaysOnly" data-key="workingDaysOnly" aria-describedby="workingDaysOnly-desc" />
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="time" data-i18n="setTime"></label>
+            <span class="row-desc" id="time-desc" data-i18n="setTimeDesc"></span>
+          </div>
+          <input type="time" id="time" class="field" required aria-describedby="time-desc" />
+        </div>
+        <p class="error" id="time-error" role="alert" data-i18n="setTimeBad" hidden></p>
+      </section>
+
+      <!-- Replies -->
+      <section class="card" aria-labelledby="h-replies">
+        <h2 id="h-replies" data-i18n="setRepliesHeading"></h2>
+        <ul class="facts">
+          <li data-i18n="setRepliesFact1"></li>
+          <li data-i18n="setRepliesFact2"></li>
+          <li data-i18n="setRepliesFact3"></li>
+          <li data-i18n="setRepliesFact4"></li>
+        </ul>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="bounceDue" data-i18n="setBounce"></label>
+            <span class="row-desc" id="bounceDue-desc" data-i18n="setBounceDesc"></span>
+          </div>
+          <input type="checkbox" role="switch" class="switch" id="bounceDue" data-key="bounceDue" aria-describedby="bounceDue-desc" />
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="card" aria-labelledby="h-history">
+        <h2 id="h-history" data-i18n="setHistoryHeading"></h2>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="history" data-i18n="setHistory"></label>
+          </div>
+          <select id="history" class="field">
+            <option value="30" data-i18n="setHistory30"></option>
+            <option value="90" data-i18n="setHistory90"></option>
+            <option value="365" data-i18n="setHistory365"></option>
+            <option value="0" data-i18n="setHistoryForever"></option>
+          </select>
+        </div>
+        <div class="confirm" id="history-confirm" role="alertdialog" aria-labelledby="history-confirm-text" hidden>
+          <p id="history-confirm-text"></p>
+          <div class="confirm-actions">
+            <button type="button" class="primary danger" id="history-delete" data-i18n="setHistoryDelete"></button>
+            <button type="button" class="secondary" id="history-keep" data-i18n="setHistoryKeep"></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Setup -->
+      <section class="card" aria-labelledby="h-setup">
+        <h2 id="h-setup" data-i18n="setSetupHeading"></h2>
+        <h3 class="row-title" data-i18n="setFoldersTitle"></h3>
+        <p class="row-desc" data-i18n="setFoldersDesc"></p>
+      </section>
+
+      <details class="card testing">
+        <summary data-i18n="setTestingHeading"></summary>
+        <div class="row">
+          <div class="row-text">
+            <label class="row-title" for="testMode" data-i18n="setTestMode"></label>
+            <span class="row-desc" id="testMode-desc" data-i18n="setTestModeDesc"></span>
+          </div>
+          <input type="checkbox" role="switch" class="switch" id="testMode" data-key="testMode" aria-describedby="testMode-desc" />
+        </div>
+      </details>
+    </main>
+
+    <template id="choice-template">
+      <li class="choice-row">
+        <span class="choice-index"></span>
+        <input type="number" class="field choice-n" min="1" max="99" step="1" inputmode="numeric" />
+        <select class="field choice-u">
+          <option value="d" data-i18n="setUnitDays"></option>
+          <option value="w" data-i18n="setUnitWeeks"></option>
+        </select>
+        <span class="choice-preview"></span>
+        <button type="button" class="link icon-link choice-remove">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
+      </li>
+    </template>
+  </body>
+</html>

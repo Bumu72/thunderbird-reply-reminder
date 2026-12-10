@@ -143,11 +143,14 @@ Wherever a person is named, their email address is shown next to the name.
 | Tag "Waiting for reply" while waiting | Off |
 | Notification | Off |
 | Remind on for every new email | Off |
+| …starting with | In 3 days (one of the choices) |
 | Choices in the popup | Tomorrow, 2 days, 3 days, 1 week, 2 weeks (up to six) |
 | Count working days only | On |
 | Time of day | 9:00 |
 | Remind right away if the email bounces | On |
 | Keep history for | 1 year (or 30 days, 90 days, forever) |
+| Open the full list and the settings | In a window of their own (or in a tab, with Thunderbird's address bar) |
+| Test mode (a day is a minute) | Off |
 
 ## 5. Privacy
 
@@ -173,7 +176,10 @@ reschedule or cancel a scheduled email, and when it sends one. If Reply
 Reminder isn't installed, Schedule Send works exactly as it does now.
 
 - **When Thunderbird sends:** right after sending, Reply Reminder learns
-  which email went out, and the countdown starts.
+  which email went out, and the countdown starts. Schedule Send opens the
+  scheduled email in a compose window to send it; it tells Reply Reminder that
+  this window is one of its own, so the reminder chosen when you scheduled the
+  email applies, not "Remind on for every new email".
 - **When your server sends:** Thunderbird isn't involved, so Reply Reminder
   has to know beforehand how the email will be identified. Today the server
   gives every email a new ID when it sends it. The change: the server keeps
@@ -276,3 +282,10 @@ branch in thunderbird-reply-reminder.
   itself.
 - The name "Reply Reminder" still has to be checked on addons.thunderbird.net
   before publishing.
+- Until step 5: when Schedule Send sends a scheduled email itself
+  ("Thunderbird sends it"), it opens the email in a compose window, which looks
+  like a new email. With "Remind on for every new email", such an email gets
+  the default reminder. Emails your server sends aren't affected.
+- Write follow-up is Thunderbird's Reply all on your own email. If one of your
+  other addresses was in To or Cc, Thunderbird treats it as a normal reply:
+  check the recipients before sending.

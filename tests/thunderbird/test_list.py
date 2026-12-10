@@ -81,7 +81,8 @@ def main():
         popup = rpc("remindersPopup")
         due = {item["subject"]: item for item in popup.get("due", [])}
         check(f"due: {sorted(due)}", sorted(due) == ["List test: contract", "List test: photos"], popup)
-        check("due ones offer Open, Snooze and Done", due and all(i["actions"] == ["Open", "Snooze", "Done"] and i["removeLabel"] is None for i in due.values()), popup)
+        check("due ones offer Open, Write follow-up, Snooze and Done",
+              due and all(i["actions"] == ["Open", "Write follow-up", "Snooze", "Done"] and i["removeLabel"] is None for i in due.values()), popup)
         check("the waiting one keeps its ×", [i["removeLabel"] for i in popup.get("waiting", [])] == ["Remove reminder"], popup)
         check(f"…and a link to the full list: {popup.get('showAll')}", popup.get("showAll") == "Show all reminders", popup)
 

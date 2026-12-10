@@ -7,5 +7,5 @@ mkdir -p dist
 OUT="dist/reply-reminder-$VERSION.xpi"
 rm -f "$OUT"
 # icons/addon.svg is only the source of the PNG icons, so it isn't packaged.
-zip -qr -X "$OUT" manifest.json _locales background compose display reminders shared icons -x icons/addon.svg -x '*.DS_Store'
+zip -qr -X "$OUT" manifest.json _locales background compose display reminders options shared icons -x icons/addon.svg -x '*.DS_Store'
 echo "Built $OUT"

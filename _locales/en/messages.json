@@ -556,7 +556,7 @@
   },
   "showAll": {
     "message": "Show all reminders",
-    "description": "Link at the bottom of the Reminders popup: opens the full list in a tab."
+    "description": "Link at the top right of the Reminders popup: opens the full list."
   },
   "listTitle": {
     "message": "Reminders",
@@ -707,5 +707,397 @@
   "historyKeepForever": {
     "message": "History keeps replied and done reminders.",
     "description": "Bottom line of the full list, when they're kept forever."
+  },
+
+  "settings": {
+    "message": "Settings",
+    "description": "Link to the settings page: next to Show all reminders, and at the top of the full list."
+  },
+  "actFollowUp": {
+    "message": "Write follow-up",
+    "description": "Button on a due reminder: Reply All to your own email, with a reminder set the same way."
+  },
+  "actFollowUpTitle": {
+    "message": "Reply all to your email. The reminder moves to the follow-up when you send it.",
+    "description": "Tooltip of Write follow-up."
+  },
+  "actFollowUpOpen": {
+    "message": "Follow-up open",
+    "description": "Write follow-up while that follow-up is being written: brings its window to the front."
+  },
+  "actFollowUpOpenTitle": {
+    "message": "Show the follow-up you're writing",
+    "description": "Tooltip of Follow-up open."
+  },
+  "followUpFailed": {
+    "message": "Couldn't start the follow-up. Please try again.",
+    "description": "When Write follow-up fails."
+  },
+  "followUpNote": {
+    "message": "Follow-up to “$SUBJECT$”, sent $DATE$. When you send it, the reminder moves to this email.",
+    "description": "Top of the Remind popup while writing a follow-up with a reminder set.",
+    "placeholders": {
+      "subject": {
+        "content": "$1",
+        "example": "Quote for the new website"
+      },
+      "date": {
+        "content": "$2",
+        "example": "Tue, Dec 8"
+      }
+    }
+  },
+  "followUpNoteOff": {
+    "message": "Follow-up to “$SUBJECT$”, sent $DATE$. When you send it, that email's reminder ends.",
+    "description": "Top of the Remind popup while writing a follow-up without a reminder.",
+    "placeholders": {
+      "subject": {
+        "content": "$1",
+        "example": "Quote for the new website"
+      },
+      "date": {
+        "content": "$2",
+        "example": "Tue, Dec 8"
+      }
+    }
+  },
+  "statusFollowedUp": {
+    "message": "followed up $DATE$",
+    "description": "Full list, Status column, next to Done: the reminder moved to a follow-up.",
+    "placeholders": {
+      "date": {
+        "content": "$1",
+        "example": "Thu, Dec 10"
+      }
+    }
+  },
+  "statusIsFollowUp": {
+    "message": "follow-up",
+    "description": "Full list, Status column: this email is a follow-up."
+  },
+
+  "settingsTitle": {
+    "message": "Reply Reminder settings",
+    "description": "Title of the settings page's window or tab."
+  },
+  "settingsHeading": {
+    "message": "Reply Reminder settings",
+    "description": "Heading of the settings page."
+  },
+  "settingsPrivacy": {
+    "message": "Everything stays in Thunderbird on this computer. Nothing is added to the emails you send.",
+    "description": "Under the settings page's heading."
+  },
+  "setSaved": {
+    "message": "Saved",
+    "description": "Shown for a moment after a setting is saved."
+  },
+  "setSaveFailed": {
+    "message": "Couldn't save. Please try again.",
+    "description": "When a setting couldn't be saved."
+  },
+  "setShowHeading": {
+    "message": "Where reminders show",
+    "description": "Settings section."
+  },
+  "setShowSub": {
+    "message": "Turn on as many as you like.",
+    "description": "Under Where reminders show."
+  },
+  "setBadge": {
+    "message": "Count on the Reminders button",
+    "description": "Setting."
+  },
+  "setBadgeDesc": {
+    "message": "The Reminders button in the main toolbar shows how many reminders are due.",
+    "description": "Setting's description."
+  },
+  "setClickOpens": {
+    "message": "When you click the Reminders button",
+    "description": "Setting with two choices."
+  },
+  "setClickPopup": {
+    "message": "Open a short popup",
+    "description": "Choice."
+  },
+  "setClickList": {
+    "message": "Open the full list",
+    "description": "Choice."
+  },
+  "setTagNoReply": {
+    "message": "Tag the email when a reminder is due",
+    "description": "Setting."
+  },
+  "setTagNoReplyDesc": {
+    "message": "Adds the tag “No reply” to your sent email, so you can find it in any folder.",
+    "description": "Setting's description."
+  },
+  "setTagWaiting": {
+    "message": "Also tag emails while waiting",
+    "description": "Setting."
+  },
+  "setTagWaitingDesc": {
+    "message": "Adds the tag “Waiting for reply” as soon as you set a reminder.",
+    "description": "Setting's description."
+  },
+  "setNotify": {
+    "message": "Show a notification",
+    "description": "Setting."
+  },
+  "setNotifyDesc": {
+    "message": "A system notification when a reminder is due.",
+    "description": "Setting's description."
+  },
+  "setOpensIn": {
+    "message": "Open the full list and these settings",
+    "description": "Setting with two choices."
+  },
+  "setOpensInWindow": {
+    "message": "In a window of their own",
+    "description": "Choice."
+  },
+  "setOpensInTab": {
+    "message": "In a tab",
+    "description": "Choice."
+  },
+  "setOpensInTabDesc": {
+    "message": "Thunderbird shows an address bar above them.",
+    "description": "After In a tab."
+  },
+  "setNewHeading": {
+    "message": "New emails",
+    "description": "Settings section."
+  },
+  "setNewSub": {
+    "message": "The Remind button in the window where you write an email.",
+    "description": "Under New emails."
+  },
+  "setByDefault": {
+    "message": "Turn on Remind for every new email",
+    "description": "Setting."
+  },
+  "setByDefaultDesc": {
+    "message": "Off: you turn it on when you need it. On: every new email gets a reminder unless you turn it off.",
+    "description": "Setting's description."
+  },
+  "setDefaultChoice": {
+    "message": "Which choice it starts with",
+    "description": "Setting: the choice a new email's reminder starts with."
+  },
+  "setChoicesHeading": {
+    "message": "Choices in the popup",
+    "description": "Settings section."
+  },
+  "setChoicesSub": {
+    "message": "Up to $COUNT$, shown from the soonest. “Pick date & time” is always offered too.",
+    "description": "Under Choices in the popup.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "6"
+      }
+    }
+  },
+  "setChoiceNumber": {
+    "message": "Choice $NUMBER$",
+    "description": "In front of each choice.",
+    "placeholders": {
+      "number": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "setChoiceCount": {
+    "message": "Choice $NUMBER$: how many",
+    "description": "For screen readers: the number field of a choice.",
+    "placeholders": {
+      "number": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "setChoiceUnit": {
+    "message": "Choice $NUMBER$: days or weeks",
+    "description": "For screen readers: the days or weeks field of a choice.",
+    "placeholders": {
+      "number": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "setChoiceShownAs": {
+    "message": "Shown as “$NAME$”",
+    "description": "After a choice: how the popup shows it.",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "In 3 days"
+      }
+    }
+  },
+  "setRemoveChoice": {
+    "message": "Remove choice $NUMBER$",
+    "description": "Button that removes a choice.",
+    "placeholders": {
+      "number": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "setAddChoice": {
+    "message": "Add a choice",
+    "description": "Button."
+  },
+  "setChoiceBadNumber": {
+    "message": "Use a number from 1 to 99.",
+    "description": "When a choice's number is wrong."
+  },
+  "setChoiceTwice": {
+    "message": "“$NAME$” is already a choice.",
+    "description": "When two choices are the same.",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "In 3 days"
+      }
+    }
+  },
+  "setUnitDays": {
+    "message": "days",
+    "description": "Choice: a number of days."
+  },
+  "setUnitWeeks": {
+    "message": "weeks",
+    "description": "Choice: a number of weeks."
+  },
+  "setTimingHeading": {
+    "message": "Timing",
+    "description": "Settings section."
+  },
+  "setTimingSub": {
+    "message": "For reminders you set from now on.",
+    "description": "Under Timing."
+  },
+  "setWorkdays": {
+    "message": "Count working days only",
+    "description": "Setting."
+  },
+  "setWorkdaysDesc": {
+    "message": "Skips Saturday and Sunday. Choices in weeks stay calendar weeks.",
+    "description": "Setting's description."
+  },
+  "setTime": {
+    "message": "Time of day",
+    "description": "Setting."
+  },
+  "setTimeDesc": {
+    "message": "Reminders become due at this time.",
+    "description": "Setting's description."
+  },
+  "setTimeBad": {
+    "message": "Type a time like 09:00.",
+    "description": "When the time of day is wrong."
+  },
+  "setRepliesHeading": {
+    "message": "Replies",
+    "description": "Settings section."
+  },
+  "setRepliesFact1": {
+    "message": "A reply from anyone but you, in the same conversation, ends the reminder.",
+    "description": "How replies count."
+  },
+  "setRepliesFact2": {
+    "message": "If a recipient writes to you in a separate email, the reminder mentions it but stays.",
+    "description": "How replies count."
+  },
+  "setRepliesFact3": {
+    "message": "Out-of-office replies (English, German, Italian, Spanish and Romanian), read receipts and delivery reports don't count.",
+    "description": "How replies count."
+  },
+  "setRepliesFact4": {
+    "message": "If you write again yourself, the reminder stays. Write follow-up moves it to your new email.",
+    "description": "How replies count."
+  },
+  "setBounce": {
+    "message": "Remind me right away if the email bounces",
+    "description": "Setting."
+  },
+  "setBounceDesc": {
+    "message": "When the mail server reports that it couldn't deliver your email.",
+    "description": "Setting's description."
+  },
+  "setHistoryHeading": {
+    "message": "History",
+    "description": "Settings section."
+  },
+  "setHistory": {
+    "message": "Keep replied and done reminders for",
+    "description": "Setting."
+  },
+  "setHistory30": {
+    "message": "30 days",
+    "description": "Choice."
+  },
+  "setHistory90": {
+    "message": "90 days",
+    "description": "Choice."
+  },
+  "setHistory365": {
+    "message": "1 year",
+    "description": "Choice."
+  },
+  "setHistoryForever": {
+    "message": "Forever",
+    "description": "Choice."
+  },
+  "setHistoryConfirm": {
+    "message": "$COUNT$ reminders in the history are older than that. They'll be deleted now.",
+    "description": "Asked before a shorter history deletes reminders.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "setHistoryConfirmOne": {
+    "message": "One reminder in the history is older than that. It'll be deleted now.",
+    "description": "Asked before a shorter history deletes a reminder."
+  },
+  "setHistoryDelete": {
+    "message": "Delete",
+    "description": "Button: keep the shorter history and delete the older reminders."
+  },
+  "setHistoryKeep": {
+    "message": "Cancel",
+    "description": "Button: keep the history as it was."
+  },
+  "setSetupHeading": {
+    "message": "Setup",
+    "description": "Settings section."
+  },
+  "setFoldersTitle": {
+    "message": "Replies in other folders",
+    "description": "Heading."
+  },
+  "setFoldersDesc": {
+    "message": "Thunderbird checks only the Inbox for new mail. If your server moves replies into other folders, turn on checking for all of them: Settings › General › Config Editor, then set mail.check_all_imap_folders_for_new to true. Or right-click a folder › Properties › “When getting new messages for this account, always check this folder”.",
+    "description": "How to make Thunderbird check other folders."
+  },
+  "setTestingHeading": {
+    "message": "For testing",
+    "description": "Folded section at the bottom of the settings."
+  },
+  "setTestMode": {
+    "message": "Test mode",
+    "description": "Setting."
+  },
+  "setTestModeDesc": {
+    "message": "Each day counts as one minute, so you can watch reminders become due. For reminders you set while it's on.",
+    "description": "Setting's description."
   }
 }

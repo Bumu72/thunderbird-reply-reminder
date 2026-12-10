@@ -10,12 +10,17 @@
     <script src="../shared/time.js" defer></script>
     <script src="../shared/picker.js" defer></script>
     <script src="../shared/snooze.js" defer></script>
+    <script src="../shared/page.js" defer></script>
     <script src="list.js" defer></script>
   </head>
   <body class="page">
     <main class="wrap">
       <header class="page-head">
         <h1 data-i18n="listHeading"></h1>
+        <button type="button" class="link settings-link" id="settings">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.1" /><path d="M8 1.75v1.6M8 12.65v1.6M3.58 3.58l1.13 1.13M11.29 11.29l1.13 1.13M1.75 8h1.6M12.65 8h1.6M3.58 12.42l1.13-1.13M11.29 4.71l1.13-1.13" /></svg>
+          <span data-i18n="settings"></span>
+        </button>
       </header>
 
       <div class="tools">
@@ -32,6 +37,7 @@
       <div class="bar">
         <div class="bulk" id="bulk" hidden>
           <span class="bulk-count" id="bulk-count"></span>
+          <button type="button" class="primary" id="bulk-follow" hidden></button>
           <div class="bulk-snooze">
             <button type="button" class="secondary" id="bulk-snooze" aria-expanded="false" aria-controls="snooze-menu">
               <span data-i18n="actSnooze"></span>

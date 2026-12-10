@@ -142,11 +142,32 @@ const odd = S.normalize({
   workingDaysOnly: "no",
   testMode: "yes",
 });
-check("normalize drops bad choices and keeps six", odd.choices.length === 6 && odd.choices[0].n === 4 && odd.choices[0].u === "d" && odd.choices[1].u === "w");
+check(
+  "normalize drops bad and repeated choices, and puts them in order from the soonest",
+  JSON.stringify(odd.choices) === JSON.stringify([{ n: 1, u: "d" }, { n: 4, u: "d" }, { n: 2, u: "w" }])
+);
+const many = S.normalize({ choices: [9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => ({ n, u: "d" })).concat([{ n: 1, u: "w" }]) });
+check("normalize keeps the first six choices", many.choices.map(c => c.n).join() === "4,5,6,7,8,9");
+check("normalize: 7 days come before 1 week", S.normalize({ choices: [{ n: 1, u: "w" }, { n: 7, u: "d" }] }).choices[0].u === "d");
 check("normalize working days", odd.workDays.join() === "1,5");
 check("normalize time", odd.time === "09:00");
 check("normalize: only false turns working days off", odd.workingDaysOnly === true);
 check("normalize: only true turns test mode on", odd.testMode === false);
+
+// What the Reminders button opens, Remind on by default, and the choice it starts with
+check("defaults: clicking Reminders opens the popup", defaults.clickOpens === "popup");
+check("defaults: Remind is off for new emails", defaults.remindByDefault === false);
+check("defaults: new emails start with In 3 days", defaults.defaultChoice.n === 3 && defaults.defaultChoice.u === "d");
+check("normalize: clickOpens is popup or list", S.normalize({ clickOpens: "list" }).clickOpens === "list" && S.normalize({ clickOpens: "tab" }).clickOpens === "popup");
+check("normalize: only true turns Remind on for new emails", S.normalize({ remindByDefault: "yes" }).remindByDefault === false && S.normalize({ remindByDefault: true }).remindByDefault === true);
+const twoWeeks = S.normalize({ defaultChoice: { n: 2, u: "w" } }).defaultChoice;
+check("normalize keeps a default choice that is one of the choices", twoWeeks.n === 2 && twoWeeks.u === "w");
+const gone = S.normalize({ choices: [{ n: 1, u: "d" }, { n: 2, u: "w" }], defaultChoice: { n: 5, u: "d" } }).defaultChoice;
+check("…else the usual one if it's there, else the first", gone.n === 1 && gone.u === "d");
+const usual = S.normalize({ choices: [{ n: 1, u: "d" }, { n: 3, u: "d" }], defaultChoice: { n: 9, u: "w" } }).defaultChoice;
+check("…the usual one: In 3 days", usual.n === 3 && usual.u === "d");
+const loose = S.normalize({ defaultChoice: { n: "1", u: "w" } }).defaultChoice;
+check("…written loosely, it still counts", loose.n === 1 && loose.u === "w");
 check("normalize: no choices left gives the defaults", S.normalize({ choices: [] }).choices.length === 5);
 check(
   "defaults when due: count, No reply tag, bounce right away on; notification and Waiting tag off",

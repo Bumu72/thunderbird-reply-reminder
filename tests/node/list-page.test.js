@@ -122,7 +122,7 @@ const check = (name, cond) => {
 };
 
 // The fake background keeps the reminders in the page.
-async function open(browser, { reminders = REMINDERS, settings = SETTINGS, scheme = "light", openOk = true, width = 1100, inWindow = false } = {}) {
+async function open(browser, { reminders = REMINDERS, settings = SETTINGS, scheme = "light", openOk = true, width = 1100, inWindow = false, followUps = [], followUpResult = { ok: true } } = {}) {
   const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width, height: 800 }, locale: "en-GB", timezoneId: "Europe/Berlin" });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
@@ -137,7 +137,9 @@ async function open(browser, { reminders = REMINDERS, settings = SETTINGS, schem
       return before;
     };
     switch (message.type) {
-      case "listAll": return { reminders: window.__store, settings };
+      case "listAll": return { reminders: window.__store, settings, followUps: ${JSON.stringify(followUps)} };
+      case "followUp": return ${JSON.stringify(followUpResult)};
+      case "openSettings": return { ok: true };
       case "snooze": {
         const dueAt = ReminderTime.dueFor(message.choice, new Date(), settings).getTime();
         const before = change({ status: "waiting", dueAt, dueSince: null, reason: null });
@@ -379,6 +381,97 @@ const row = id => `#rows tr[data-id="${id}"]`;
     const saved = await page.evaluate(() => window.__local.listBounds);
     const outer = await page.evaluate(() => ({ width: window.outerWidth, height: window.outerHeight }));
     check(`…after a resize, it notes its size and place (${JSON.stringify(saved)})`, saved.width === outer.width && saved.height === outer.height && Number.isInteger(saved.left) && Number.isInteger(saved.top));
+    await ctx.close();
+  }
+
+  {
+    // Write follow-up and its traces: the earlier email ends, the follow-up waits.
+    const followed = {
+      ...base,
+      id: "followed",
+      messageId: "followed@example.com",
+      subject: "Photos for the brochure",
+      to: [person("Elena Popescu", "elena.popescu@example.com")],
+      sentAt: local(2026, 12, 1, 11),
+      dueAt: local(2026, 12, 4, 9),
+      status: "done",
+      doneAt: local(2026, 12, 8, 10),
+      endedAt: local(2026, 12, 8, 10),
+      followedUpAt: local(2026, 12, 8, 10),
+      followedUpBy: "follow",
+    };
+    const follow = {
+      ...base,
+      id: "follow",
+      messageId: "follow@example.com",
+      subject: "Re: Photos for the brochure",
+      to: [person("Elena Popescu", "elena.popescu@example.com")],
+      sentAt: local(2026, 12, 8, 10),
+      dueAt: local(2026, 12, 11, 9),
+      status: "waiting",
+      followUpOf: "followed",
+      alsoIds: ["followed@example.com"],
+    };
+    const { ctx, page } = await open(browser, { reminders: [...REMINDERS, followed, follow] });
+    const note = id => page.textContent(`${row(id)} .status-note`);
+    check(`the earlier email: done, followed up (${await note("followed")})`, (await note("followed")) === "followed up Tue 8 Dec");
+    check(`the follow-up: waiting, marked as one (${await note("follow")})`, (await note("follow")) === "follow-up");
+    check("the follow-up's pill says Waiting", (await page.textContent(`${row("follow")} .pill`)).trim() === "Waiting");
+    check("nothing selected: no Write follow-up", await page.isHidden("#bulk-follow"));
+    await page.check(row("elena") + " .row-check");
+    check(`one due reminder: ${await page.textContent("#bulk-follow")}`, (await page.isVisible("#bulk-follow")) && (await page.textContent("#bulk-follow")) === "Write follow-up");
+    check(
+      "…the main button, first in the bar, with its hint",
+      await page.evaluate(() => {
+        const b = document.getElementById("bulk-follow");
+        const buttons = [...document.querySelectorAll("#bulk button:not([hidden])")];
+        return b.classList.contains("primary") && buttons.indexOf(b) === 0 && b.title.startsWith("Reply all to your email");
+      })
+    );
+    await shot(page, "list-follow-up-light");
+    await page.click("#bulk-follow");
+    check("Write follow-up sends followUp for that reminder", (await sent(page)).some(m => m.type === "followUp" && m.id === "elena"));
+    check("…and it stays selected", (await page.isChecked(row("elena") + " .row-check")) && (await page.isVisible("#bulk")));
+    await page.check(row("giulia") + " .row-check");
+    check("two selected: no Write follow-up", await page.isHidden("#bulk-follow"));
+    await page.click("#bulk-clear");
+    await page.check(row("followed") + " .row-check");
+    check("a history reminder: no Write follow-up", await page.isHidden("#bulk-follow"));
+    await page.click("#bulk-clear");
+    await page.check(row("giulia") + " .row-check");
+    check("one waiting reminder: Write follow-up too", await page.isVisible("#bulk-follow"));
+    await page.click("#bulk-clear");
+    const link = await page.evaluate(() => {
+      const el = document.getElementById("settings");
+      const box = el.getBoundingClientRect();
+      return { text: el.textContent.trim(), rightGap: Math.round(document.documentElement.clientWidth - box.right), top: Math.round(box.top) };
+    });
+    check(`Settings at the top right of the page (${JSON.stringify(link)})`, link.text === "Settings" && link.rightGap <= 40 && link.top < 80);
+    await page.click("#settings");
+    check("…opens the settings", (await sent(page)).some(m => m.type === "openSettings"));
+    await ctx.close();
+  }
+
+  {
+    // A follow-up being written: the button brings it back.
+    const { ctx, page } = await open(browser, { followUps: ["elena"] });
+    await page.check(row("elena") + " .row-check");
+    check(
+      `with its follow-up open: ${await page.textContent("#bulk-follow")}`,
+      (await page.textContent("#bulk-follow")) === "Follow-up open" && (await page.$eval("#bulk-follow", b => b.classList.contains("secondary") && !b.classList.contains("primary")))
+    );
+    await ctx.close();
+  }
+
+  for (const [reason, text] of [
+    ["unreadable", "Thunderbird can't load this email right now. If it was moved, for example on your phone, click Get Messages and try again."],
+    ["failed", "Couldn't start the follow-up. Please try again."],
+  ]) {
+    const { ctx, page } = await open(browser, { followUpResult: { ok: false, reason } });
+    await page.check(row("elena") + " .row-check");
+    await page.click("#bulk-follow");
+    await page.waitForFunction(() => !document.getElementById("status").hidden);
+    check(`follow-up ${reason}: told (${await page.textContent("#status")})`, (await page.textContent("#status")) === text);
     await ctx.close();
   }
 

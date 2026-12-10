@@ -122,15 +122,25 @@ async function recordSent(tab, info) {
     return;
   }
   await dropPending(tab.id);
-  if (!pending.choice) {
-    return;
+  if (pending.followUpOf) {
+    tellPages(); // No longer "Follow-up open".
+  }
+  // A follow-up: the earlier email's reminder ends when it goes out, even if
+  // you turned off the reminder for the follow-up itself.
+  const earlier = pending.followUpOf ? await ReminderStore.get(pending.followUpOf) : null;
+  if (!pending.choice && !earlier) {
+    return [];
   }
   const settings = await loadSettings();
   const details = info.details ?? {};
   const sentAt = Date.now();
+  // Replies to the earlier email count for the follow-up too.
+  const follow = earlier
+    ? { followUpOf: earlier.id, alsoIds: [...new Set(idsOf(earlier))].filter(id => id !== messageId).slice(-MAX_ALSO_IDS) }
+    : {};
   // The copy's recipients are the ones that were really used: address book
   // lists are already replaced by their members.
-  return ReminderStore.add({
+  const reminder = !pending.choice ? null : await ReminderStore.add({
     id: crypto.randomUUID(),
     messageId,
     subject: details.subject ?? copy?.subject ?? "",
@@ -146,13 +156,54 @@ async function recordSent(tab, info) {
     status: "waiting",
     createdAt: sentAt,
     copyFolderId: copy?.folder?.id ?? null,
+    ...follow,
   });
+  // The earlier email's reminder ends: it has moved to the follow-up.
+  const ended =
+    earlier && ReminderStore.isActive(earlier)
+      ? await ReminderStore.update(
+          earlier.id,
+          { status: "done", doneAt: sentAt, endedAt: sentAt, followedUpAt: sentAt, followedUpBy: reminder?.id ?? null },
+          ReminderStore.isActive
+        )
+      : null;
+  return [reminder, ended].filter(Boolean);
 }
 
 messenger.compose.onAfterSend.addListener((tab, info) =>
   serial(() => recordSent(tab, info))
-    .then(reminder => reminder && job(() => changed([reminder])))
+    .then(reminders => reminders?.length && job(() => changed(reminders)))
     .catch(e => console.error("Reply Reminder: could not save the reminder", e))
+);
+
+/**
+ * With "Turn on Remind for every new email", a compose window starts with
+ * the reminder set, unless it already has one (a follow-up) or it redirects
+ * an email.
+ */
+async function presetReminder(tab) {
+  const settings = await loadSettings();
+  if (!settings.remindByDefault || (await getPending(tab.id))) {
+    return;
+  }
+  let details = null;
+  try {
+    details = await messenger.compose.getComposeDetails(tab.id);
+  } catch (e) {
+    return; // The window closed straight away.
+  }
+  if (details?.type === "redirect" || (await getPending(tab.id))) {
+    return;
+  }
+  const pending = { choice: { ...settings.defaultChoice }, note: "", byDefault: true };
+  await setPending(tab.id, pending);
+  await showOnButton(tab.id, pending, settings);
+}
+
+messenger.tabs.onCreated.addListener(tab =>
+  tab.type === "messageCompose"
+    ? serial(() => presetReminder(tab)).catch(e => console.error("Reply Reminder: could not turn on Remind for the new email", e))
+    : undefined
 );
 
 messenger.tabs.onRemoved.addListener(tabId =>
@@ -160,6 +211,9 @@ messenger.tabs.onRemoved.addListener(tabId =>
     const pending = await getPending(tabId);
     if (pending && !pending.closedAt) {
       await setPending(tabId, { ...pending, closedAt: Date.now() });
+      if (pending.followUpOf) {
+        tellPages();
+      }
     }
     await dropClosedWindows();
   }).catch(e => console.error("Reply Reminder: could not tidy up after a closed window", e))
@@ -343,7 +397,7 @@ async function checkMessage(message, round) {
   }
   const at = timeOf(message);
   const refs = ReplyCheck.referencedIds(headers);
-  for (const reminder of round.reminders.filter(r => refs.has(r.messageId) && !earlierReply(r, message))) {
+  for (const reminder of round.reminders.filter(r => answers(r, refs) && !earlierReply(r, message, refs))) {
     const verdict = ReplyCheck.classify(headers, reminder.subject);
     if (verdict === "reply") {
       await markReplied(reminder, from, at, round);
@@ -393,8 +447,9 @@ async function checkNewMail(folder, list) {
 
 /**
  * Emails from other people that answer yours, found by searching every
- * folder: { message, from, verdict }, where verdict is "reply" or "automatic".
- * `email` is { messageId, subject, people, sentAt }.
+ * folder: { message, from, verdict, refs }, where verdict is "reply" or
+ * "automatic". `email` is { messageId, ids, subject, people, sentAt }, where
+ * `ids` are the Message-IDs an answer may refer to (default: messageId).
  */
 async function* answersTo(email, mine) {
   const base = ReplyCheck.baseSubject(email.subject);
@@ -421,19 +476,30 @@ async function* answersTo(email, mine) {
         continue;
       }
       const headers = await headersOf(message);
-      if (!headers || !ReplyCheck.referencedIds(headers).has(email.messageId)) {
+      const refs = headers ? ReplyCheck.referencedIds(headers) : null;
+      if (!refs || !(email.ids ?? [email.messageId]).some(id => refs.has(id))) {
         continue;
       }
       const verdict = ReplyCheck.classify(headers, email.subject);
       if (verdict === "reply" || verdict === "automatic") {
-        yield { message, from, verdict };
+        yield { message, from, verdict, refs };
       }
     }
   }
 }
 
+// A follow-up keeps the Message-IDs of the emails before it, up to this many.
+const MAX_ALSO_IDS = 20;
+
+/** The Message-IDs a reply to a reminder's email may refer to: its own, and a follow-up's earlier emails'. */
+const idsOf = reminder => [reminder.messageId, ...(Array.isArray(reminder.alsoIds) ? reminder.alsoIds : [])];
+
+/** Whether an email that refers to these Message-IDs answers the reminder's email. */
+const answers = (reminder, refs) => idsOf(reminder).some(id => refs.has(id));
+
 const emailOf = reminder => ({
   messageId: reminder.messageId,
+  ids: idsOf(reminder),
   subject: reminder.subject,
   people: everyone(reminder),
   sentAt: reminder.sentAt,
@@ -445,17 +511,22 @@ const emailOf = reminder => ({
  * Remind popup looks for them; if it didn't get to finish, replies dated
  * before the reminder count as already there.
  */
-function earlierReply(reminder, message) {
+function earlierReply(reminder, message, refs = null) {
   if (Array.isArray(reminder.earlierReplies)) {
     return reminder.earlierReplies.includes(cleanMessageId(message.headerMessageId));
+  }
+  // A follow-up: an answer to the earlier email from before the follow-up
+  // went out was there already. One to the follow-up itself can't be.
+  if (reminder.followUpOf && refs && !refs.has(reminder.messageId)) {
+    return timeOf(message) < reminder.sentAt;
   }
   return reminder.mode === "sent" && timeOf(message) < reminder.createdAt;
 }
 
 /** The last search for a reply in all folders, just before a reminder becomes due. */
 async function findReply(reminder, round) {
-  for await (const { message, from, verdict } of answersTo(emailOf(reminder), round.mine)) {
-    if (earlierReply(reminder, message)) {
+  for await (const { message, from, verdict, refs } of answersTo(emailOf(reminder), round.mine)) {
+    if (earlierReply(reminder, message, refs)) {
       continue;
     }
     if (verdict === "reply") {
@@ -787,9 +858,16 @@ async function notify(reminders, settings) {
   }
 }
 
-/** Clicking the notification opens the Reminders popup, or else the email. */
+/**
+ * Clicking the notification opens what the Reminders button opens: the
+ * popup, or the full list. Without the button, it opens the email.
+ */
 async function openFromNotification(id) {
   if (id !== NOTIFICATION) {
+    return;
+  }
+  if ((await loadSettings()).clickOpens === "list") {
+    await openList();
     return;
   }
   try {
@@ -851,9 +929,59 @@ async function regularCheck() {
 
 async function startUp() {
   await messenger.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_MINUTES });
+  await applyClickMode(await loadSettings());
   await regularCheck();
   await refreshDisplayButtons();
 }
+
+// ---------------------------------------------------------------------------
+// Settings: a change on the settings page takes effect right away. Reminders
+// already set keep their time; new choices, the time of day and working days
+// apply to reminders set from then on.
+
+const REMINDERS_POPUP = "reminders/popup.html";
+
+/** Clicking the Reminders button opens the short popup, or the full list. */
+async function applyClickMode(settings) {
+  try {
+    await messenger.action.setPopup({ popup: settings.clickOpens === "list" ? "" : REMINDERS_POPUP });
+  } catch (e) {
+    console.warn("Reply Reminder: could not set what the Reminders button opens", e);
+  }
+}
+
+async function settingsChanged(oldRaw) {
+  const before = ReminderSettings.normalize(oldRaw);
+  const settings = await loadSettings();
+  await applyClickMode(settings);
+  const active = await ReminderStore.active();
+  for (const reminder of active) {
+    if (
+      (reminder.status === "due" && before.tagNoReply !== settings.tagNoReply) ||
+      (reminder.status === "waiting" && before.tagWaiting !== settings.tagWaiting)
+    ) {
+      await syncTags(reminder, settings);
+    }
+  }
+  await showCount(active, settings);
+  if (settings.historyDays && settings.historyDays !== before.historyDays) {
+    // A shorter history takes effect now, not at the next daily clean-up.
+    await messenger.storage.local.remove("historyCleanedAt");
+    await cleanHistory(settings);
+  }
+  tellPages();
+}
+
+messenger.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.settings) {
+    job(() => settingsChanged(changes.settings.oldValue)).catch(e => console.error("Reply Reminder: could not apply the settings", e));
+  }
+});
+
+// With no popup set, clicking the Reminders button opens the full list.
+messenger.action.onClicked.addListener(() => {
+  openList().catch(e => console.error("Reply Reminder: could not open the full list", e));
+});
 
 messenger.messages.onNewMailReceived.addListener(
   (folder, list) => job(() => checkNewMail(folder, list)).catch(e => console.error("Reply Reminder: could not check new mail", e)),
@@ -873,6 +1001,18 @@ messenger.notifications.onClicked.addListener(id =>
 
 messenger.runtime.onStartup.addListener(() => job(startUp).catch(e => console.error("Reply Reminder: start-up failed", e)));
 messenger.runtime.onInstalled.addListener(() => job(startUp).catch(e => console.error("Reply Reminder: start-up failed", e)));
+
+// Turned off and on again in Add-ons and Themes, the add-on starts without
+// onStartup or onInstalled: Thunderbird has dropped its alarms, and the
+// Reminders button has its popup from the manifest again. Every time the
+// background page starts, this puts both right.
+(async () => {
+  if (!(await messenger.alarms.get(CHECK_ALARM))) {
+    await messenger.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_MINUTES });
+    await job(async () => scheduleNext(await ReminderStore.active()));
+  }
+  await applyClickMode(await loadSettings());
+})().catch(e => console.error("Reply Reminder: could not get ready", e));
 
 // ---------------------------------------------------------------------------
 // Reminders on emails you already sent: the Remind button above an email, and
@@ -1142,21 +1282,26 @@ async function changeActive(ids, changes) {
 }
 
 /** The full list, in a tab of the main window: the one already open, or a new one. */
-// The full list's window: its size at first, and the smallest it opens at.
-const LIST_SIZE = Object.freeze({ width: 1040, height: 720 });
-const LIST_MIN = Object.freeze({ width: 560, height: 400 });
+// The add-on's pages that open in a window of their own, or in a tab: the
+// full list and the settings. Each window's size at first, and the smallest
+// it opens at. `${name}Tab`, `${name}Window` (session) and `${name}Bounds`
+// (local) are where each is kept.
+const PAGES = Object.freeze({
+  list: Object.freeze({ path: LIST_PAGE, size: { width: 1040, height: 720 }, min: { width: 560, height: 400 } }),
+  settings: Object.freeze({ path: "options/options.html", size: { width: 760, height: 760 }, min: { width: 480, height: 400 } }),
+});
 
 /**
- * Where the list's window opens: at the size and place you left it, as long
+ * Where a page's window opens: at the size and place you left it, as long
  * as that is on the screen; otherwise Thunderbird places it.
  */
-function listWindowBounds(saved, screen) {
+function windowBounds(saved, screen, page = PAGES.list) {
   const number = value => typeof value === "number" && Number.isFinite(value);
   const fit = (value, fallback, min, max) => Math.round(Math.max(min, Math.min(Math.max(min, max), number(value) ? value : fallback)));
   const area = screen && number(screen.availWidth) && screen.availWidth > 0 && number(screen.availHeight) && screen.availHeight > 0 ? screen : null;
   const bounds = {
-    width: fit(saved?.width, LIST_SIZE.width, LIST_MIN.width, area ? area.availWidth : 4000),
-    height: fit(saved?.height, LIST_SIZE.height, LIST_MIN.height, area ? area.availHeight : 3000),
+    width: fit(saved?.width, page.size.width, page.min.width, area ? area.availWidth : 4000),
+    height: fit(saved?.height, page.size.height, page.min.height, area ? area.availHeight : 3000),
   };
   if (area && number(saved?.left) && number(saved?.top)) {
     const left = area.availLeft ?? 0;
@@ -1174,24 +1319,32 @@ function listWindowBounds(saved, screen) {
   return bounds;
 }
 
+function listWindowBounds(saved, screen) {
+  return windowBounds(saved, screen, PAGES.list);
+}
+
 /**
- * Brings the full list to the front if it's open, in its window or in a tab.
- * Otherwise opens it as set: in a window of its own, or in a tab.
+ * Brings one of the add-on's pages ("list" or "settings") to the front if
+ * it's open, in its window or in a tab. Otherwise opens it as set: in a
+ * window of its own, or in a tab.
  */
-async function openList() {
-  const { listTab, listWindow } = await messenger.storage.session.get(["listTab", "listWindow"]);
-  if (Number.isInteger(listTab)) {
+async function openPage(name) {
+  const page = PAGES[name];
+  const tabKey = `${name}Tab`;
+  const windowKey = `${name}Window`;
+  const kept = await messenger.storage.session.get([tabKey, windowKey]);
+  if (Number.isInteger(kept[tabKey])) {
     try {
-      const tab = await messenger.tabs.update(listTab, { active: true });
+      const tab = await messenger.tabs.update(kept[tabKey], { active: true });
       await messenger.windows.update(tab.windowId, { focused: true });
       return;
     } catch (e) {
       // It has been closed.
     }
   }
-  if (Number.isInteger(listWindow)) {
+  if (Number.isInteger(kept[windowKey])) {
     try {
-      await messenger.windows.update(listWindow, { focused: true });
+      await messenger.windows.update(kept[windowKey], { focused: true });
       return;
     } catch (e) {
       // It has been closed.
@@ -1199,17 +1352,51 @@ async function openList() {
   }
   const settings = await loadSettings();
   if (settings.listOpensIn === "tab") {
-    const tab = await messenger.tabs.create({ url: messenger.runtime.getURL(LIST_PAGE) });
-    await messenger.storage.session.set({ listTab: tab.id });
+    const tab = await messenger.tabs.create({ url: messenger.runtime.getURL(`${page.path}?in=tab`) });
+    await messenger.storage.session.set({ [tabKey]: tab.id });
     return;
   }
-  const { listBounds } = await messenger.storage.local.get("listBounds");
+  const boundsKey = `${name}Bounds`;
+  const saved = (await messenger.storage.local.get(boundsKey))[boundsKey];
   const win = await messenger.windows.create({
     type: "popup",
-    url: messenger.runtime.getURL(`${LIST_PAGE}?in=window`),
-    ...listWindowBounds(listBounds, globalThis.screen),
+    url: messenger.runtime.getURL(`${page.path}?in=window`),
+    ...windowBounds(saved, globalThis.screen, page),
   });
-  await messenger.storage.session.set({ listWindow: win.id });
+  await messenger.storage.session.set({ [windowKey]: win.id });
+}
+
+const openList = () => openPage("list");
+const openSettings = () => openPage("settings");
+
+// ---------------------------------------------------------------------------
+// Follow-ups
+
+/**
+ * A follow-up's reminder: the earlier one's choice, or for a date you picked,
+ * as many days as that date was from when you set the reminder (for an email
+ * you'd sent before, that's later than sending it).
+ */
+function sameDelay(reminder) {
+  if (T.isChoice(reminder.choice) && !("at" in reminder.choice)) {
+    return { n: reminder.choice.n, u: reminder.choice.u };
+  }
+  const picked = Number.isFinite(reminder.choice?.at) ? reminder.choice.at : reminder.dueAt;
+  const from = Number.isFinite(reminder.createdAt) ? reminder.createdAt : reminder.sentAt;
+  const days = Math.round((picked - from) / DAY);
+  return { n: Math.min(99, Math.max(1, Number.isFinite(days) ? days : 1)), u: "d" };
+}
+
+/** The follow-ups being written: reminder id → the compose window's tab. */
+async function openFollowUps() {
+  const all = await messenger.storage.session.get(null);
+  const open = new Map();
+  for (const [key, pending] of Object.entries(all)) {
+    if (key.startsWith(PENDING) && pending?.followUpOf && !pending.closedAt) {
+      open.set(pending.followUpOf, Number(key.slice(PENDING.length)));
+    }
+  }
+  return open;
 }
 
 // ---------------------------------------------------------------------------
@@ -1222,7 +1409,8 @@ const HANDLERS = {
     const pending = await getPending(tabId);
     // Keeps the day on the button right if the window was open overnight.
     await showOnButton(tabId, pending, settings);
-    return { pending, settings };
+    const earlier = pending?.followUpOf ? await ReminderStore.get(pending.followUpOf) : null;
+    return { pending, settings, followUpOf: earlier && { subject: earlier.subject, sentAt: earlier.sentAt } };
   },
 
   setChoice({ tabId, choice, note }) {
@@ -1236,6 +1424,9 @@ const HANDLERS = {
       const settings = await loadSettings();
       const current = (await getPending(tabId)) || {};
       const pending = { choice, note: cleanNote(typeof note === "string" ? note : current.note) };
+      if (current.followUpOf) {
+        pending.followUpOf = current.followUpOf;
+      }
       await setPending(tabId, pending);
       await showOnButton(tabId, pending, settings);
       return { ok: true };
@@ -1252,7 +1443,13 @@ const HANDLERS = {
 
   clearChoice({ tabId }) {
     return serial(async () => {
-      await dropPending(tabId);
+      // A follow-up stays one: sending it still ends the earlier email's reminder.
+      const current = await getPending(tabId);
+      if (current?.followUpOf) {
+        await setPending(tabId, { followUpOf: current.followUpOf, choice: null, note: "" });
+      } else {
+        await dropPending(tabId);
+      }
       await showOnButton(tabId, null);
       return { ok: true };
     });
@@ -1266,7 +1463,7 @@ const HANDLERS = {
       await job(processDue);
     }
     const settings = await loadSettings();
-    return { reminders: await ReminderStore.active(), settings };
+    return { reminders: await ReminderStore.active(), settings, followUps: [...(await openFollowUps()).keys()] };
   },
 
   async open({ id }) {
@@ -1294,7 +1491,7 @@ const HANDLERS = {
       await job(processDue);
     }
     const settings = await loadSettings();
-    return { reminders: await ReminderStore.all(), settings };
+    return { reminders: await ReminderStore.all(), settings, followUps: [...(await openFollowUps()).keys()] };
   },
 
   // Snooze: due or waiting reminders wait again, until the time chosen.
@@ -1331,6 +1528,56 @@ const HANDLERS = {
   async openList() {
     await openList();
     return { ok: true };
+  },
+
+  async openSettings() {
+    await openSettings();
+    return { ok: true };
+  },
+
+  // Write follow-up: Reply All to your own email, with the reminder set to
+  // the same delay. A follow-up already being written comes to the front.
+  async followUp({ id }) {
+    const reminder = typeof id === "string" ? await ReminderStore.get(id) : null;
+    if (!ReminderStore.isActive(reminder)) {
+      return { ok: false, reason: "missing" };
+    }
+    const open = (await openFollowUps()).get(id);
+    if (Number.isInteger(open)) {
+      try {
+        const tab = await messenger.tabs.get(open);
+        await messenger.windows.update(tab.windowId, { focused: true });
+        return { ok: true, existing: true };
+      } catch (e) {
+        // It has been closed.
+      }
+    }
+    const { copy, found } = await copyToOpen(reminder);
+    if (!copy) {
+      return { ok: false, reason: found ? "unreadable" : "missing" };
+    }
+    const settings = await loadSettings();
+    const pending = { choice: sameDelay(reminder), note: reminder.note || "", followUpOf: reminder.id };
+    let tab;
+    try {
+      tab = await messenger.compose.beginReply(copy.id, "replyToAll");
+    } catch (e) {
+      console.error("Reply Reminder: could not start the follow-up", e);
+      return { ok: false, reason: "failed" };
+    }
+    await serial(() => setPending(tab.id, pending));
+    await showOnButton(tab.id, pending, settings);
+    tellPages();
+    return { ok: true, dueAt: T.dueFor(pending.choice, new Date(), settings).getTime() };
+  },
+
+  // How many reminders in the history a shorter history would delete now.
+  async historyOlderThan({ days }) {
+    if (!ReminderSettings.HISTORY_DAYS.includes(days) || !days) {
+      return { count: 0 };
+    }
+    const cutoff = Date.now() - days * DAY;
+    return { count: (await ReminderStore.all()).filter(r => !ReminderStore.isActive(r) && endedAt(r) < cutoff).length };
   },
 
   // The Remind popup for emails you sent opens: the email above which it was

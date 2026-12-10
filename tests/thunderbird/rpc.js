@@ -478,6 +478,135 @@ const RPC_COMMANDS = {
     }
     return out;
   },
+  // Write follow-up on a due reminder in the Reminders popup.
+  popupFollow: async ({ subject }) => {
+    await messenger.action.openPopup({ windowId: await mainWindowId() });
+    const find = doc => [...doc.querySelectorAll("#due-list .rem")].find(li => li.querySelector(".rem-subject").textContent === subject);
+    const view = await popupView(doc => find(doc));
+    if (!view) {
+      return { error: `"${subject}" is not due in the Reminders popup` };
+    }
+    const button = find(view.document).querySelector(".act-follow");
+    const out = { label: button.textContent.trim(), title: button.title, primary: button.classList.contains("primary") };
+    button.click();
+    let closed = false;
+    for (let i = 0; i < 40 && !closed; i++) {
+      await sleep(250);
+      closed = !messenger.extension.getViews({ type: "popup" }).some(v => v.document.getElementById("due-list"));
+    }
+    out.closed = closed;
+    if (!closed) {
+      const status = view.document.getElementById("status");
+      out.status = status.hidden ? null : status.textContent;
+      view.close();
+    }
+    return out;
+  },
+  composeDetails: async tabId => {
+    const d = await messenger.compose.getComposeDetails(tabId);
+    return { type: d.type, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, identityId: d.identityId, relatedMessageId: d.relatedMessageId ?? null };
+  },
+  composeWindows: async () =>
+    (await messenger.tabs.query({ type: "messageCompose" })).map(t => ({ tabId: t.id, windowId: t.windowId })),
+  // The follow-up's line in the Remind popup of a compose window.
+  followNote: async windowId => {
+    await messenger.composeAction.openPopup({ windowId });
+    const view = await popupView(doc => doc.querySelector("#choices .item .choice-name")?.textContent);
+    if (!view) {
+      return { error: "the Remind popup did not render" };
+    }
+    const note = view.document.getElementById("follow-note");
+    const out = { note: note.hidden ? null : note.textContent, armed: view.document.getElementById("armed").hidden ? null : view.document.getElementById("armed-when").textContent };
+    view.close();
+    return out;
+  },
+  actionPopup: async () => messenger.action.getPopup({}),
+  openOptionsPage: async () => {
+    await messenger.runtime.openOptionsPage();
+    return true;
+  },
+  // Where the settings are open: in a window of their own, or in a tab.
+  settingsPlaces: async () => {
+    const { settingsWindow } = await messenger.storage.session.get("settingsWindow");
+    const out = [];
+    for (const view of settingsViews()) {
+      const where = new URLSearchParams(view.location.search).get("in");
+      if (where === "window") {
+        const win = await messenger.windows.get(settingsWindow).catch(() => null);
+        out.push({ in: "window", id: win?.id ?? null, type: win?.type ?? null, width: win?.width ?? null, height: win?.height ?? null, title: view.document.title });
+      } else if (where === "tab") {
+        const tab = await view.messenger.tabs.getCurrent();
+        out.push({ in: "tab", id: tab.id, active: tab.active, type: tab.type, title: tab.title });
+      } else {
+        out.push({ in: "embedded", title: view.document.title, heading: view.document.querySelector("h1")?.textContent ?? null });
+      }
+    }
+    return out;
+  },
+  // The settings page in its window or tab: what it shows; optionally clicks
+  // something on it, or types a number into a choice.
+  settingsPage: async (action = {}) => {
+    let view = null;
+    for (let i = 0; i < 60 && !view; i++) {
+      view = settingsViews().find(v => new URLSearchParams(v.location.search).get("in") && v.document.querySelector("#choice-list .choice-row"));
+      if (!view) {
+        await sleep(250);
+      }
+    }
+    if (!view) {
+      return { error: "the settings page did not render" };
+    }
+    const doc = view.document;
+    const read = () => ({
+      title: doc.title,
+      heading: doc.querySelector("h1").textContent,
+      switches: Object.fromEntries([...doc.querySelectorAll("input.switch[data-key]")].map(el => [el.dataset.key, el.checked])),
+      clickOpens: doc.querySelector('input[name="clickOpens"]:checked')?.value ?? null,
+      listOpensIn: doc.querySelector('input[name="listOpensIn"]:checked')?.value ?? null,
+      choices: [...doc.querySelectorAll("#choice-list .choice-row")].map(row => `${row.querySelector(".choice-n").value}${row.querySelector(".choice-u").value}`),
+      defaultChoice: doc.getElementById("default-choice").value,
+      time: doc.getElementById("time").value,
+      history: doc.getElementById("history").value,
+      saved: doc.getElementById("saved").textContent,
+      overflowX: doc.documentElement.scrollWidth > doc.documentElement.clientWidth,
+    });
+    const out = read();
+    const waitSaved = async () => {
+      for (let i = 0; i < 40 && !doc.getElementById("saved").textContent; i++) {
+        await sleep(125);
+      }
+      await sleep(300);
+      out.after = read();
+    };
+    if (action.click) {
+      doc.getElementById("saved").textContent = "";
+      doc.querySelector(action.click).click();
+      await waitSaved();
+    }
+    if (action.choice) {
+      doc.getElementById("saved").textContent = "";
+      const input = doc.querySelectorAll("#choice-list .choice-n")[action.choice.index];
+      input.value = String(action.choice.n);
+      input.dispatchEvent(new view.Event("input"));
+      await waitSaved();
+    }
+    return out;
+  },
+  closeSettings: async () => {
+    for (const place of await RPC_COMMANDS.settingsPlaces()) {
+      if (place.in === "window") {
+        await messenger.windows.remove(place.id);
+      } else if (place.in === "tab") {
+        await messenger.tabs.remove(place.id);
+      }
+    }
+    return true;
+  },
+  resizeSettingsWindow: async (width, height) => {
+    const { settingsWindow } = await messenger.storage.session.get("settingsWindow");
+    await messenger.windows.update(settingsWindow, { width, height });
+    return true;
+  },
   // Clears out the history now, as Thunderbird does once a day.
   cleanHistoryNow: async () => {
     await messenger.storage.local.remove("historyCleanedAt");
@@ -486,6 +615,7 @@ const RPC_COMMANDS = {
 };
 
 const listViews = () => messenger.extension.getViews().filter(v => v.location.href.includes("reminders/list.html"));
+const settingsViews = () => messenger.extension.getViews().filter(v => v.location.href.includes("options/options.html"));
 
 (async function rpcLoop() {
   for (;;) {

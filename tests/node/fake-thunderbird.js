@@ -23,7 +23,7 @@ function getMessage(key, substitutions = []) {
   });
 }
 
-function storageArea(initial = {}) {
+function storageArea(initial = {}, onChange = () => {}) {
   let data = structuredClone(initial);
   const pick = keys => {
     if (keys == null) {
@@ -43,13 +43,23 @@ function storageArea(initial = {}) {
   return {
     get: async keys => pick(keys),
     set: async items => {
+      const changes = {};
       for (const [key, value] of Object.entries(items)) {
+        changes[key] = { oldValue: structuredClone(data[key]), newValue: structuredClone(value) };
         data[key] = structuredClone(value);
       }
+      onChange(changes);
     },
     remove: async keys => {
+      const changes = {};
       for (const key of typeof keys === "string" ? [keys] : keys) {
+        if (key in data) {
+          changes[key] = { oldValue: structuredClone(data[key]) };
+        }
         delete data[key];
+      }
+      if (Object.keys(changes).length) {
+        onChange(changes);
       }
     },
     clear: async () => {
@@ -205,6 +215,8 @@ function loadBackground({
   // As in Thunderbird 153 while the email's header is hidden (several emails
   // selected): changes to the Remind button above it apply, but never answer.
   headerHidden = false,
+  // What compose.getComposeDetails says for compose windows: tabId → details.
+  composeDetails = {},
 } = {}) {
   const labels = {};
   const titles = {};
@@ -241,12 +253,22 @@ function loadBackground({
   const answer = () => (header.hidden ? new Promise(() => {}) : Promise.resolve());
   const menu = { items: new Map(), refreshes: 0 };
   const openWindows = new Map(windows.map(w => [w.id, structuredClone(w)]));
+  // compose.beginReply calls, and what the Reminders button opens.
+  const replies = [];
+  const details = structuredClone(composeDetails);
+  // Changes to storage reach storage.onChanged after the change, as in Thunderbird.
+  const storageChanged = event();
+  const tellStorage = area => changes => setTimeout(() => storageChanged.fire(changes, area), 0);
   const createdWindows = [];
   const removedWindows = [];
   let nextWindow = 100;
   const messenger = {
     i18n: { getMessage },
-    storage: { local: storageArea(settings ? { settings } : {}), session: storageArea() },
+    storage: {
+      local: storageArea(settings ? { settings } : {}, tellStorage("local")),
+      session: storageArea({}, tellStorage("session")),
+      onChanged: storageChanged,
+    },
     identities: { list: async () => structuredClone(identities) },
     messages: {
       onNewMailReceived: event(),
@@ -299,6 +321,10 @@ function loadBackground({
         popups.push(Date.now());
         return popupOpens;
       },
+      setPopup: async ({ popup }) => {
+        badge.popup = popup;
+      },
+      onClicked: event(),
     },
     notifications: {
       create: async (id, options) => {
@@ -316,6 +342,7 @@ function loadBackground({
         delete alarms[name];
         return had;
       },
+      get: async name => (name in alarms ? { name, ...structuredClone(alarms[name]) } : undefined),
       onAlarm: event(),
     },
     composeAction: {
@@ -382,10 +409,38 @@ function loadBackground({
         return structuredClone(openWindows.get(id));
       },
     },
-    compose: { onAfterSend: event() },
+    compose: {
+      onAfterSend: event(),
+      getComposeDetails: async tabId => {
+        if (!tabs.some(x => x.id === tabId && x.type === "messageCompose")) {
+          throw new Error(`Invalid tab ID: ${tabId}`);
+        }
+        return structuredClone(details[tabId] ?? { type: "new" });
+      },
+      // A compose window opens for the reply, as its own window.
+      beginReply: async (messageId, replyType) => {
+        store.get(messageId);
+        const windowId = nextWindow++;
+        openWindows.set(windowId, { id: windowId, type: "messageCompose" });
+        const tab = { id: nextTab++, type: "messageCompose", windowId, active: true };
+        tabs.push(tab);
+        details[tab.id] = { type: "reply" };
+        replies.push({ messageId, replyType, tabId: tab.id });
+        await messenger.tabs.onCreated.fire(structuredClone(tab));
+        return structuredClone(tab);
+      },
+    },
     tabs: {
       onRemoved: event(),
+      onCreated: event(),
       query: async () => structuredClone(tabs),
+      get: async id => {
+        const tab = tabs.find(x => x.id === id);
+        if (!tab) {
+          throw new Error(`Invalid tab ID: ${id}`);
+        }
+        return structuredClone(tab);
+      },
       create: async props => {
         const tab = { id: nextTab++, type: "content", windowId: 1, active: true, ...structuredClone(props) };
         tabs.push(tab);
@@ -474,12 +529,22 @@ function loadBackground({
     updatedTabs,
     updatedWindows,
     pageMessages,
+    replies,
+    composeDetails: details,
     /** Closes a tab, as when you click its ×. */
     closeTab: id => {
       const at = tabs.findIndex(x => x.id === id);
       if (at >= 0) {
         tabs.splice(at, 1);
       }
+    },
+    /** Opens a compose window, as when you click Write: Thunderbird tells the add-on. */
+    openCompose: async (composeType = "new") => {
+      const tab = { id: nextTab++, type: "messageCompose", windowId: nextWindow++, active: true };
+      tabs.push(tab);
+      details[tab.id] = { type: composeType };
+      await messenger.tabs.onCreated.fire(structuredClone(tab));
+      return tab;
     },
   };
 }

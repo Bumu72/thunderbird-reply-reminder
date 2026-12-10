@@ -1,8 +1,9 @@
-/* Reply Reminder – the full list, in a tab: every reminder, history included,
- * with search, the All, Due, Waiting and History buttons, and Snooze, Done
- * and Remove for the ones you select. */
+/* Reply Reminder – the full list, in a window of its own or a tab: every
+ * reminder, history included, with search, the All, Due, Waiting and History
+ * buttons, and Snooze, Done and Remove for the ones you select (and Write
+ * follow-up for one). */
 "use strict";
-/* global ReminderTime, I18n, SnoozeMenu */
+/* global ReminderTime, I18n, SnoozeMenu, PageHome */
 
 const $ = id => document.getElementById(id);
 const T = ReminderTime;
@@ -12,11 +13,6 @@ const { t } = I18n;
 const PAGE = 100;
 const TOAST_MS = 10000;
 const RELOAD_DELAY_MS = 250;
-// In a window of its own (rather than a tab), the list remembers its size and
-// place: after a resize, and every few seconds in case it was moved.
-const IN_WINDOW = new URLSearchParams(location.search).get("in") === "window";
-const BOUNDS_EVERY_MS = 2000;
-const BOUNDS_AFTER_RESIZE_MS = 400;
 
 const state = {
   reminders: [],
@@ -25,13 +21,13 @@ const state = {
   query: "",
   shown: PAGE,
   selected: new Set(),
+  // The reminders with a follow-up being written.
+  followUps: new Set(),
   // The reminders as they were before the last Snooze, Done or Remove, until
   // Undo is no longer offered.
   undo: null,
   toastTimer: null,
   reloadTimer: null,
-  // The window's size and place as last saved.
-  bounds: "",
 };
 
 const send = message => messenger.runtime.sendMessage(message);
@@ -111,7 +107,11 @@ function statusNote(r, now) {
     }
   }
   if (r.status === "done") {
-    notes.push(T.formatDayDate(new Date(r.doneAt ?? endedAt(r)), now));
+    const date = T.formatDayDate(new Date(r.doneAt ?? endedAt(r)), now);
+    notes.push(r.followedUpAt ? t("statusFollowedUp", date) : date);
+  }
+  if (isActive(r) && r.followUpOf) {
+    notes.push(t("statusIsFollowUp"));
   }
   return { text: notes.join(" · "), title };
 }
@@ -198,6 +198,17 @@ function renderBulk() {
     $(id).disabled = !active;
     $(id).title = active ? "" : t("onlyActive");
   }
+  // Write follow-up: for one reminder that's due or waiting.
+  const [only] = count === 1 ? selectedReminders() : [];
+  const follow = $("bulk-follow");
+  follow.hidden = !(only && isActive(only));
+  if (!follow.hidden) {
+    const writing = state.followUps.has(only.id);
+    follow.textContent = t(writing ? "actFollowUpOpen" : "actFollowUp");
+    follow.title = t(writing ? "actFollowUpOpenTitle" : "actFollowUpTitle");
+    follow.classList.toggle("primary", !writing);
+    follow.classList.toggle("secondary", writing);
+  }
   if (!count || !active) {
     toggleSnooze(false);
   }
@@ -266,6 +277,7 @@ async function load() {
   T.setDateFormat(response.settings.dateFormat);
   T.setTimeFormat(response.settings.timeFormat);
   state.reminders = response.reminders || [];
+  state.followUps = new Set(response.followUps || []);
   render();
 }
 
@@ -280,6 +292,20 @@ async function openEmail(r) {
   const response = await send({ type: "open", id: r.id });
   if (!response?.ok) {
     showStatus(t(response?.reason === "unreadable" ? "openUnreadable" : "openFailed"));
+  }
+}
+
+/** Write follow-up for the one reminder selected; it stays selected. */
+async function followUp() {
+  const [only] = selectedReminders().filter(isActive);
+  if (!only) {
+    return;
+  }
+  showStatus("");
+  const response = await send({ type: "followUp", id: only.id });
+  if (!response?.ok) {
+    const reason = response?.reason;
+    showStatus(t(reason === "unreadable" ? "openUnreadable" : reason === "missing" ? "openFailed" : "followUpFailed"));
   }
 }
 
@@ -338,16 +364,6 @@ async function undo() {
   await load();
 }
 
-/** Notes the window's size and place, for the next time it opens. */
-function saveBounds() {
-  const bounds = { width: window.outerWidth, height: window.outerHeight, left: window.screenX, top: window.screenY };
-  const text = JSON.stringify(bounds);
-  if (text !== state.bounds && bounds.width > 0 && bounds.height > 0) {
-    state.bounds = text;
-    messenger.storage.local.set({ listBounds: bounds }).catch(() => {});
-  }
-}
-
 async function init() {
   I18n.localize();
   document.title = t("listTitle");
@@ -378,6 +394,8 @@ async function init() {
   });
   $("bulk-snooze").addEventListener("click", () => toggleSnooze($("snooze-menu").hidden));
   $("bulk-done").addEventListener("click", done);
+  $("bulk-follow").addEventListener("click", followUp);
+  $("settings").addEventListener("click", () => send({ type: "openSettings" }));
   $("bulk-remove").addEventListener("click", remove);
   $("bulk-clear").addEventListener("click", () => select([...state.selected], false));
   $("undo").addEventListener("click", undo);
@@ -405,27 +423,9 @@ async function init() {
     }
     return undefined;
   });
-  if (IN_WINDOW) {
-    // The background notes the window itself, when it opens it.
-    state.bounds = JSON.stringify({ width: window.outerWidth, height: window.outerHeight, left: window.screenX, top: window.screenY });
-    let resizeTimer = null;
-    window.addEventListener("resize", () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(saveBounds, BOUNDS_AFTER_RESIZE_MS);
-    });
-    setInterval(saveBounds, BOUNDS_EVERY_MS);
-    window.addEventListener("pagehide", saveBounds);
-  } else {
-    // So "Show all reminders" comes back to this tab rather than opening another.
-    try {
-      const tab = await messenger.tabs.getCurrent();
-      if (tab) {
-        await messenger.storage.session.set({ listTab: tab.id });
-      }
-    } catch (e) {
-      // Not in a tab.
-    }
-  }
+  // Its window's size and place, or its tab. The list was opened in a tab
+  // without saying so before 0.4.1.
+  await PageHome.keep("list", { tabByDefault: true });
 
   try {
     await load();

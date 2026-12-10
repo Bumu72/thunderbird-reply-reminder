@@ -125,4 +125,32 @@ check(
   unknown.length === 0
 );
 
+// The texts the scripts ask for by name, as in t("key") or t(due ? "a" : "b").
+const asked = [];
+for (const script of wanted.filter(file => file.endsWith(".js"))) {
+  const js = fs.readFileSync(path.join(ADDON, script), "utf8");
+  for (const match of js.matchAll(/\bt\(/g)) {
+    // The first argument: up to a comma or the closing bracket at its level.
+    let depth = 0;
+    let end = match.index + 2;
+    for (; end < js.length; end++) {
+      const c = js[end];
+      if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c)) {
+        if (depth === 0) break;
+        depth--;
+      } else if (c === "," && depth === 0) break;
+    }
+    const first = js.slice(match.index + 2, end);
+    for (const literal of first.matchAll(/(===?\s*|!==?\s*)?"([A-Za-z][A-Za-z0-9]*)"/g)) {
+      if (!literal[1]) asked.push([script, literal[2]]);
+    }
+  }
+}
+const missingTexts = asked.filter(([, key]) => !messages[key]);
+check(
+  `all ${asked.length} texts the scripts ask for by name exist; unknown: ${missingTexts.map(([from, key]) => `${key} (${from})`).join(", ")}`,
+  asked.length > 100 && missingTexts.length === 0
+);
+
 console.log(`all ${n} checks passed`);

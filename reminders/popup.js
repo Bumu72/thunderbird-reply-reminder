@@ -1,5 +1,6 @@
 /* Reply Reminder – the Reminders popup in the main window: what's due, with
- * Open, Snooze and Done, and what's still waiting for a reply. */
+ * Open, Write follow-up, Snooze and Done, and what's still waiting for a
+ * reply. */
 "use strict";
 /* global ReminderTime, I18n, SnoozeMenu */
 
@@ -12,6 +13,8 @@ const TOAST_MS = 8000;
 const state = {
   reminders: [],
   settings: null,
+  // The reminders with a follow-up being written.
+  followUps: new Set(),
   // The reminders as they were before the last Snooze, Done or remove, until
   // Undo is no longer offered.
   undo: null,
@@ -100,11 +103,19 @@ function fillText(item, part, reminder, now) {
   }
 }
 
-/** A due reminder: its text, then Open, Snooze and Done. */
+/** A due reminder: its text, then Open, Write follow-up, Snooze and Done. */
 function renderDue(reminder, now) {
   const item = $("due-template").content.firstElementChild.cloneNode(true);
   item.dataset.id = reminder.id;
   fillText(item, item.querySelector(".rem-body"), reminder, now);
+  // While a follow-up is being written, this brings its window to the front.
+  const follow = item.querySelector(".act-follow");
+  const writing = state.followUps.has(reminder.id);
+  follow.textContent = t(writing ? "actFollowUpOpen" : "actFollowUp");
+  follow.title = t(writing ? "actFollowUpOpenTitle" : "actFollowUpTitle");
+  follow.classList.toggle("primary", !writing);
+  follow.classList.toggle("secondary", writing);
+  follow.addEventListener("click", () => followUp(reminder));
   const menu = item.querySelector(".snooze");
   const toggle = item.querySelector(".act-snooze");
   menu.id = `snooze-${reminder.id}`;
@@ -175,6 +186,7 @@ async function load() {
   T.setDateFormat(response.settings.dateFormat);
   T.setTimeFormat(response.settings.timeFormat);
   state.reminders = response.reminders || [];
+  state.followUps = new Set(response.followUps || []);
   render();
 }
 
@@ -247,8 +259,24 @@ async function undo() {
   await load();
 }
 
+async function followUp(reminder) {
+  showStatus("");
+  const response = await send({ type: "followUp", id: reminder.id });
+  if (response?.ok) {
+    window.close();
+    return;
+  }
+  const reason = response?.reason;
+  showStatus(t(reason === "unreadable" ? "openUnreadable" : reason === "missing" ? "openFailed" : "followUpFailed"));
+}
+
 async function showAll() {
   await send({ type: "openList" });
+  window.close();
+}
+
+async function showSettings() {
+  await send({ type: "openSettings" });
   window.close();
 }
 
@@ -257,6 +285,7 @@ async function init() {
   snoozeMenu = SnoozeMenu.attach({ form: $("picker"), onSnooze: choice => snooze(state.snoozeFor, choice) });
   $("undo").addEventListener("click", undo);
   $("show-all").addEventListener("click", showAll);
+  $("settings").addEventListener("click", showSettings);
   // Escape closes the calendar, then the Snooze menu, then the popup.
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !event.defaultPrevented && state.snoozeFor) {

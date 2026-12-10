@@ -8,12 +8,11 @@ Made by [bumu.studio](https://bumu.studio), built with
 [Claude Code](https://claude.com/claude-code). A companion to
 [Schedule Send](https://github.com/Bumu72/thunderbird-schedule-send).
 
-> **Work in progress.** This is the first half of step 4 of 6 (see
-> [PLAN.md](PLAN.md)). Replies are noticed, reminders become due when nobody
-> replies, you can set them on emails you already sent, and you can snooze
-> them, mark them done and see them all in a full list. Still to come: Write
-> follow-up and the settings page (the rest of step 4); working with Schedule
-> Send (step 5).
+> **Work in progress.** This is step 4 of 6 (see [PLAN.md](PLAN.md)).
+> Replies are noticed, reminders become due when nobody replies, you can set
+> them on emails you already sent, snooze them, mark them done, write a
+> follow-up, see them all in a full list, and change how it all works in the
+> settings. Still to come: working with Schedule Send (step 5).
 
 ## Install
 
@@ -47,6 +46,10 @@ change the choice, add a note ("What are you waiting for?"), or click
 The countdown starts when you send the email. If you close the window
 without sending, the reminder is dropped.
 
+Remind starts off for every new email. If you'd rather have it on, turn on
+**Turn on Remind for every new email** in the settings and choose which
+choice new emails start with; **Don't remind me** turns it off for one email.
+
 ### Emails you already sent
 
 Open an email you sent and click **Remind** above it, next to Reply and
@@ -68,33 +71,50 @@ choices, counted from now rather than from when you sent the email.
 Click **Reminders** in the main window for a quick look: what's due, and what's
 still waiting for a reply.
 
-- A due reminder offers **Open**, **Snooze** and **Done**. Snooze lets you
-  choose Tomorrow, In 3 days, In 1 week, or Pick date & time, and the reminder
-  waits again until then. Done ends it. Either way the No reply tag comes off
-  your email.
+- A due reminder offers **Open**, **Write follow-up**, **Snooze** and
+  **Done**. Snooze lets you choose Tomorrow, In 3 days, In 1 week, or Pick
+  date & time, and the reminder waits again until then. Done ends it. Either
+  way the No reply tag comes off your email.
 - Click a waiting reminder to open your email, or × to remove it.
 - Each of these offers **Undo** for a few seconds.
 
 **Show all reminders**, at the top right, opens the full list in a window of
 its own: every reminder, including the history, the ones that got a reply or
 that you marked done. Clicking it again brings that window to the front, and
-the window opens at the size and place you left it. The settings page (the
-rest of step 4) will let you open the list in a tab instead, where Thunderbird
-shows an address bar above it.
+the window opens at the size and place you left it. In the settings you can
+open it in a tab instead, where Thunderbird shows an address bar above it, or
+have the Reminders button open the full list straight away.
 
 - Search by subject, recipient or note, and show **All**, **Due**, **Waiting**
   or **History**.
 - Tick reminders to **Snooze** them, mark them **Done** or **Remove** them,
   several at once, with Undo. Remove deletes the reminders, never your emails.
+  With one ticked, **Write follow-up** is there too.
 - Click a subject to open the email.
 - The list updates by itself, for example when a reply comes in.
 
-The history keeps replied and done reminders for a year. The settings page
-(the rest of step 4) will let you choose 30 days, 90 days, 1 year or forever.
+The history keeps replied and done reminders for a year. In the settings you
+can choose 30 days, 90 days, 1 year or forever. Choosing a shorter time asks
+first if it would delete reminders.
 
 If you've just moved an email, for example on your phone, Thunderbird may not
 be able to load it until it has checked your folders again: the list then says
 so. Click Get Messages and try again.
+
+## Write follow-up
+
+When nobody has replied, **Write follow-up** opens a reply to your own email,
+to everyone you wrote to (Reply all), from the same address. Remind is already
+on, with the same delay as before, counted from when the follow-up goes out,
+and your note comes along.
+
+- When you send it, the reminder moves to the follow-up, and the first one
+  ends: the list shows it as "followed up". A reply to either email then
+  counts, except a reply written before the follow-up went out.
+- If you turn Remind off in the follow-up, sending it ends the reminder.
+- If you close the follow-up without sending it, nothing changes.
+- While the follow-up is open, the button says **Follow-up open** and brings
+  it back to the front.
 
 ## When someone replies, or nobody does
 
@@ -115,8 +135,7 @@ When the time comes and nobody has replied, the reminder becomes **due**:
 
 - the **Reminders** button shows how many are due;
 - your sent email gets the tag **No reply**;
-- a notification, if you turn it on (off by default; the settings page comes
-  in step 4).
+- a notification, if you turn it on in the settings (off by default).
 
 Just before that, the add-on searches all folders once more, so a reply you
 already read on your phone still counts. If your email bounces, the reminder
@@ -131,6 +150,27 @@ account, always check this folder", or set
 Config Editor** to check all folders. Without it, a reply in such a folder is
 still found by the last search before the reminder becomes due, as long as
 Thunderbird has looked into the folder by then.
+
+## Settings
+
+Click the gear ⚙ at the top right of the Reminders popup, or **Settings** in
+the full list. They're also in **≡ → Add-ons and Themes**: click the wrench
+next to Reply Reminder, or open Reply Reminder and its **Preferences** tab.
+Every change is saved as you make it and applies right away.
+
+- **Where reminders show:** the count on the Reminders button, the No reply
+  and Waiting for reply tags, a notification, what the Reminders button opens
+  (the short popup or the full list), and whether the full list and the
+  settings open in a window of their own or in a tab.
+- **New emails:** Remind on for every new email, and which choice they start
+  with.
+- **Choices in the popup:** up to 6, in days or weeks. "Pick date & time" is
+  always offered too.
+- **Timing:** working days only, and the time of day reminders become due.
+- **Replies:** what counts as a reply, and whether a bounce makes the reminder
+  due right away.
+- **History:** how long replied and done reminders are kept.
+- **For testing:** a test mode where each day counts as one minute.
 
 ## Privacy
 
@@ -172,9 +212,11 @@ display/             the Remind popup for emails you already sent: above an emai
                      window from the right-click menu
 reminders/           the Reminders popup in the main window (popup.*), and the full list
                      (list.*)
+options/             the settings page
 shared/              dates and times, the date & time picker, the choices both Remind popups
                      share (remind-form.js), the Snooze menu (snooze.js), settings, texts,
-                     popup styles
+                     popup styles, and what the full list and the settings share when they
+                     open in a window or a tab (page.js)
 _locales/en/         every text the add-on shows, ready for translation
 icons/               the bell (light or dark by itself) and add-on icons (addon.svg is the source of the PNGs)
 tests/               automated tests (see tests/README.md)

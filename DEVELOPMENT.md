@@ -16,6 +16,10 @@ building and testing against Thunderbird 153 ESR.
 - **Alarms don't survive a restart of Thunderbird.** `runtime.onStartup` and
   `runtime.onInstalled` set up the half-hourly check again and catch up on
   reminders that became due while Thunderbird was closed.
+- **Turning the add-on off and on again** fires neither of them, and drops
+  its alarms and what the Reminders button opens. So each time the background
+  page starts, it sets up the half-hourly check if it's missing and applies
+  the Reminders button setting again.
 - The test channel (`tests/thunderbird/rpc.js`) stops with the page too. The
   harness wakes the page (`extension.wakeupBackground()`) and hands a command
   out again if the page that took it was stopped before answering.
@@ -135,12 +139,20 @@ building and testing against Thunderbird 153 ESR.
 - **"Show all reminders" comes back to the list.** The background notes the
   list's window in session storage (`listWindow`) when it opens one; in a tab,
   the list notes its tab (`listTab`). `openList` brings that window or tab to
-  the front, or opens a new one if it was closed.
+  the front, or opens a new one if it was closed. The settings page works the
+  same way (`openSettings`, `settingsWindow`, `settingsTab`): both go through
+  `openPage`, and both pages use `shared/page.js`.
 - **The list's window opens where you left it.** In its own window, the list
   notes its size and place (`listBounds`) after a resize and every two seconds,
   since a page hears nothing when its window is moved. The next window opens
   there if it fits on the screen the background sees (`screen.avail*`); a
-  window left on a monitor that's gone opens where Thunderbird puts it.
+  window left on a monitor that's gone opens where Thunderbird puts it. The
+  settings note theirs in `settingsBounds`.
+- **A page knows where it is from its address**: `?in=window` or `?in=tab`,
+  as the background opens it. The list without either is in a tab (one
+  Thunderbird restored, for example). The settings without either are inside
+  Add-ons and Themes (`options_ui` with `open_in_tab: false`), and note
+  nothing.
 - **An email opened in a tab stays behind the list's window**:
   `messageDisplay.open` doesn't bring the main window forward. The add-on
   focuses the window the email opened in.
@@ -157,6 +169,48 @@ building and testing against Thunderbird 153 ESR.
   `opacity` below 1 (0.99 draws; 0.8 and 0.5 don't). Text that must show uses a
   colour instead, such as the counts on the filter buttons. Disabled buttons
   still fade with `opacity`, so they only go missing from test screenshots.
+
+## Settings
+
+- **The settings page saves every change at once** (`storage.local`,
+  `settings`), normalised the way the background reads them
+  (`ReminderSettings.normalize`), and the background applies a change through
+  `storage.onChanged`: what the Reminders button opens, the tags (added or
+  taken off right away), the count, and a shorter history (cleaned at once,
+  after the page asked you). A page that didn't make the change shows it,
+  such as a second settings page.
+- **The Reminders button opens the full list** with `action.setPopup({ popup:
+  "" })`: without a popup, a click fires `action.onClicked`. The popup is set
+  again at every start, since Thunderbird doesn't keep it.
+- **Choices are kept as typed** while you type: they're sorted from the soonest
+  when saved, but the rows don't move under your cursor. A number that's
+  wrong or there twice isn't saved, and the field you changed is the one
+  marked.
+- **Remind on for every new email** is set when Thunderbird opens a compose
+  window (`tabs.onCreated`), for new emails, replies, forwards and drafts, not
+  for a redirect. A follow-up keeps its own reminder. Another add-on's compose
+  window gets it too: Schedule Send opens a scheduled email with
+  `compose.beginNew(draftId)` to send it, which Thunderbird reports as a new
+  email (`EditAsNew`). Step 5's link with Schedule Send tells them apart.
+
+## Write follow-up
+
+- **It's Thunderbird's Reply all on your own email** (`compose.beginReply`,
+  `replyToAll`): for an email from one of your identities, Thunderbird
+  addresses the reply to the original To and Cc, from that identity
+  (`isReplyToSelf` in `nsMsgCompose.cpp`). If one of your other addresses was
+  in To or Cc, Thunderbird treats it as a normal reply, so it goes to you too.
+- **The compose window remembers what it follows** (`followUpOf` in its
+  pending entry), with the same delay (an exact date becomes the same number
+  of days, counted from when you set the reminder) and the note. While it's open, Write follow-up brings that window
+  to the front instead of opening another.
+- **When it's sent, the reminder moves**: the new reminder notes the first
+  email's Message-ID in `alsoIds` (the last 20, for follow-ups of follow-ups),
+  so a reply to either email counts. A reply to the first email that's dated
+  before the follow-up went out doesn't: it was written before your follow-up,
+  and arrived late. The first reminder ends as done, with `followedUpAt` and
+  `followedUpBy`. With Remind turned off in the follow-up, sending it only
+  ends the first reminder.
 
 ## Sending
 

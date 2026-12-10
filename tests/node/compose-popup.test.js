@@ -17,7 +17,7 @@ const check = (name, cond) => {
   n++;
 };
 
-async function open(browser, { pending = null, settings = SETTINGS, scheme = "light", tab } = {}) {
+async function open(browser, { pending = null, settings = SETTINGS, scheme = "light", tab, followUpOf = null } = {}) {
   const ctx = await browser.newContext({
     colorScheme: scheme,
     viewport: { width: 312, height: 600 },
@@ -27,7 +27,7 @@ async function open(browser, { pending = null, settings = SETTINGS, scheme = "li
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
   const handler = `message => {
-    if (message.type === "composeState") return ${JSON.stringify({ pending, settings })};
+    if (message.type === "composeState") return ${JSON.stringify({ pending, settings, followUpOf })};
     if (message.type === "setChoice") return window.__setChoiceReply || { ok: true };
     return { ok: true };
   }`;
@@ -184,6 +184,32 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     check("test mode foot", (await page.textContent("#foot")) === "Test mode: each day counts as one minute.");
     const times = await texts(page, "#choices .item-time");
     check(`test mode times ${times}`, times.join() === "10:01,10:02,10:03,10:07,10:14");
+    await ctx.close();
+  }
+
+  // A follow-up: says which email it follows, and what happens to its reminder.
+  {
+    const earlier = { subject: "Photos for the brochure", sentAt: local(2026, 12, 7, 11, 20) };
+    let { ctx, page } = await open(browser, { followUpOf: earlier, pending: { choice: { n: 3, u: "d" }, note: "", followUpOf: "r1" } });
+    check(
+      `follow-up with a reminder: ${await page.textContent("#follow-note")}`,
+      (await page.isVisible("#follow-note")) &&
+        (await page.textContent("#follow-note")) === "Follow-up to “Photos for the brochure”, sent Mon 7 Dec. When you send it, the reminder moves to this email."
+    );
+    check(
+      "…above the reminder it will get",
+      await page.evaluate(() => document.getElementById("follow-note").getBoundingClientRect().bottom <= document.getElementById("armed").getBoundingClientRect().top)
+    );
+    await shot(page, "remind-follow-up");
+    await ctx.close();
+    ({ ctx, page } = await open(browser, { followUpOf: { subject: "", sentAt: local(2026, 12, 7, 11, 20) }, pending: { choice: null, note: "", followUpOf: "r1" } }));
+    check(
+      `follow-up without one: ${await page.textContent("#follow-note")}`,
+      (await page.textContent("#follow-note")) === "Follow-up to “(no subject)”, sent Mon 7 Dec. When you send it, that email's reminder ends."
+    );
+    await ctx.close();
+    ({ ctx, page } = await open(browser, { pending: { choice: { n: 3, u: "d" }, note: "" } }));
+    check("not a follow-up: no such line", await page.isHidden("#follow-note"));
     await ctx.close();
   }
 

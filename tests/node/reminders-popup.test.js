@@ -97,7 +97,7 @@ const check = (name, cond) => {
 
 // The fake background keeps the reminders in the page, so Snooze, Done, remove
 // and Undo work.
-async function open(browser, { reminders = REMINDERS, scheme = "light", openOk = true, actionsOk = true } = {}) {
+async function open(browser, { reminders = REMINDERS, scheme = "light", openOk = true, actionsOk = true, followUps = [], followUpResult = { ok: true } } = {}) {
   const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width: 360, height: 600 }, locale: "en-GB", timezoneId: "Europe/Berlin" });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
@@ -115,7 +115,7 @@ async function open(browser, { reminders = REMINDERS, scheme = "light", openOk =
       return { ok: false };
     }
     switch (message.type) {
-      case "list": return { reminders: window.__store.filter(r => r.status === "due" || r.status === "waiting"), settings };
+      case "list": return { reminders: window.__store.filter(r => r.status === "due" || r.status === "waiting"), settings, followUps: ${JSON.stringify(followUps)} };
       case "snooze": {
         if (message.choice.at && message.choice.at < Date.now()) return { ok: false, past: true };
         const dueAt = ReminderTime.dueFor(message.choice, new Date(), settings).getTime();
@@ -138,6 +138,8 @@ async function open(browser, { reminders = REMINDERS, scheme = "light", openOk =
       }
       case "open": return { ok: ${openOk} };
       case "openList": return { ok: true };
+      case "openSettings": return { ok: true };
+      case "followUp": return ${JSON.stringify(followUpResult)};
     }
     return { ok: false };
   }`;
@@ -210,8 +212,15 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     );
     check("toast gone", await page.isHidden("#toast"));
 
-    // A due reminder: Open, Snooze and Done, no ×.
-    check(`due buttons: ${await texts(page, "#due-list .rem:nth-child(1) .rem-actions button")}`, (await texts(page, "#due-list .rem:nth-child(1) .rem-actions button")).join("|") === "Open|Snooze|Done");
+    // A due reminder: Open, Write follow-up, Snooze and Done, no ×.
+    check(
+      `due buttons: ${await texts(page, "#due-list .rem:nth-child(1) .rem-actions button")}`,
+      (await texts(page, "#due-list .rem:nth-child(1) .rem-actions button")).join("|") === "Open|Write follow-up|Snooze|Done"
+    );
+    check(
+      "Write follow-up is the main button",
+      await page.$eval("#due-list .rem:nth-child(1) .act-follow", b => b.classList.contains("primary") && !b.classList.contains("secondary") && b.title.startsWith("Reply all to your email"))
+    );
     check("no × on due reminders", (await page.$$("#due-list .rem-remove")).length === 0);
     check("the waiting ones keep theirs", (await page.$$("#waiting-list .rem-remove")).length === 3);
     await page.click("#due-list .rem:nth-child(1) .act-open");
@@ -306,9 +315,74 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
         aboveTheList: link.bottom <= box(document.getElementById("due-section")).top,
       };
     });
-    check(`…at the top right, next to the title (${JSON.stringify(place)})`, place.sameRowAsTitle && place.rightGap <= 12 && place.aboveTheList);
+    check(`…at the top right, next to the title (${JSON.stringify(place)})`, place.sameRowAsTitle && place.rightGap <= 44 && place.aboveTheList);
+    const gear = await page.evaluate(() => {
+      const box = el => el.getBoundingClientRect();
+      const button = document.getElementById("settings");
+      const link = box(document.getElementById("show-all"));
+      const own = box(button);
+      return {
+        label: button.getAttribute("aria-label"),
+        title: button.title,
+        afterShowAll: own.left >= link.right - 1,
+        rightGap: Math.round(document.documentElement.clientWidth - own.right),
+        sameRow: Math.abs(own.top + own.height / 2 - (link.top + link.height / 2)) <= 3,
+        size: [Math.round(own.width), Math.round(own.height)],
+      };
+    });
+    check(
+      `the gear: last at the top right, labelled for screen readers (${JSON.stringify(gear)})`,
+      gear.label === "Settings" && gear.title === "Settings" && gear.afterShowAll && gear.sameRow && gear.rightGap <= 12 && gear.size[0] >= 24 && gear.size[1] >= 24
+    );
     await page.click("#show-all");
     check("…opens the full list and closes the popup", (await sent(page)).some(m => m.type === "openList") && (await page.evaluate(() => window.__closed)));
+    await ctx.close();
+  }
+
+  {
+    // The gear opens the settings and closes the popup.
+    const { ctx, page } = await open(browser);
+    await page.click("#settings");
+    check("the gear opens the settings and closes the popup", (await sent(page)).some(m => m.type === "openSettings") && (await page.evaluate(() => window.__closed)));
+    await ctx.close();
+  }
+
+  {
+    // Write follow-up: asks the background, then closes; the compose window takes over.
+    const { ctx, page } = await open(browser);
+    await page.click("#due-list .rem:nth-child(1) .act-follow");
+    check("Write follow-up sends followUp for that reminder", (await sent(page)).some(m => m.type === "followUp" && m.id === "r-elena"));
+    check("…and closes the popup", await page.evaluate(() => window.__closed));
+    await ctx.close();
+  }
+
+  {
+    // While its follow-up is being written, the button brings it back instead.
+    const { ctx, page } = await open(browser, { followUps: ["r-elena"] });
+    const elena = "#due-list .rem:nth-child(1) .act-follow";
+    const other = "#due-list .rem:nth-child(2) .act-follow";
+    check(`with a follow-up open: ${await page.textContent(elena)}`, (await page.textContent(elena)) === "Follow-up open");
+    check(
+      "…a quieter button, with its own hint",
+      await page.$eval(elena, b => b.classList.contains("secondary") && !b.classList.contains("primary") && b.title === "Show the follow-up you're writing")
+    );
+    check("the other due reminder still offers Write follow-up", (await page.textContent(other)) === "Write follow-up");
+    await shot(page, "reminders-follow-up-open");
+    await page.click(elena);
+    check("…clicking it asks for the same follow-up", (await sent(page)).filter(m => m.type === "followUp" && m.id === "r-elena").length === 1);
+    await ctx.close();
+  }
+
+  for (const [reason, text] of [
+    ["unreadable", "Thunderbird can't load this email right now. If it was moved, for example on your phone, click Get Messages and try again."],
+    ["missing", "Couldn't find this email in your folders."],
+    ["failed", "Couldn't start the follow-up. Please try again."],
+  ]) {
+    const { ctx, page } = await open(browser, { followUpResult: { ok: false, reason } });
+    await page.click("#due-list .rem:nth-child(1) .act-follow");
+    await page.waitForFunction(() => !document.getElementById("status").hidden);
+    check(`follow-up ${reason}: told (${await page.textContent("#status")})`, (await page.textContent("#status")) === text);
+    check(`follow-up ${reason}: the popup stays open`, !(await page.evaluate(() => window.__closed)));
     await ctx.close();
   }
 

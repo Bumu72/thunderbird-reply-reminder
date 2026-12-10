@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "browser_specific_settings": {
@@ -47,6 +47,10 @@
     "default_title": "__MSG_remindersTitle__",
     "default_icon": "icons/bell.svg",
     "default_popup": "reminders/popup.html"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": false
   },
   "permissions": [
     "accountsRead",
