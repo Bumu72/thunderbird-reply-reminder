@@ -131,7 +131,7 @@
   },
   "dontRemind": {
     "message": "Don't remind me",
-    "description": "Button that removes the reminder from the email you're writing."
+    "description": "Button in the Remind popup that removes the reminder."
   },
   "addNote": {
     "message": "Add a note",
@@ -170,6 +170,116 @@
   "saveFailed": {
     "message": "Couldn't save the reminder. Please try again.",
     "description": "Error in the Remind popup."
+  },
+
+  "remindLabelDue": {
+    "message": "Remind · due",
+    "description": "Label of the Remind button above one of your emails whose reminder is due."
+  },
+  "remindTitleDue": {
+    "message": "Nobody has replied yet: this reminder is due",
+    "description": "Tooltip of the Remind button above one of your emails whose reminder is due."
+  },
+  "remindTitleNotMine": {
+    "message": "Reminders are for emails you sent",
+    "description": "Tooltip of the Remind button above an email, when it's off because you didn't send the email."
+  },
+  "menuRemindSent": {
+    "message": "Remind me if no reply…",
+    "description": "Item in the menu when you right-click emails you sent."
+  },
+  "sentWindowTitle": {
+    "message": "Remind me if no reply",
+    "description": "Title of the small window that opens from the right-click menu."
+  },
+  "sentMeta": {
+    "message": "$TO$, sent $DATE$",
+    "description": "Under the subject in the Remind popup for an email you sent.",
+    "placeholders": {
+      "to": { "content": "$1", "example": "To Elena Popescu <elena.popescu@example.com>" },
+      "date": { "content": "$2", "example": "Mon 7 Dec, 17:15" }
+    }
+  },
+  "sentOn": {
+    "message": "Sent $DATE$",
+    "description": "Under the subject in the Remind popup, for an email without recipients.",
+    "placeholders": {
+      "date": { "content": "$1", "example": "Mon 7 Dec, 17:15" }
+    }
+  },
+  "sentMany": {
+    "message": "$COUNT$ emails",
+    "description": "Heading of the Remind popup when you right-clicked several emails.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "sentFirstOfMany": {
+    "message": "The first $SHOWN$ of the $TOTAL$ emails you selected",
+    "description": "Heading of the Remind popup when you right-clicked more emails than it takes at once.",
+    "placeholders": {
+      "shown": { "content": "$1", "example": "100" },
+      "total": { "content": "$2", "example": "150" }
+    }
+  },
+  "sentAndMore": {
+    "message": "and $COUNT$ more",
+    "description": "After the first few subjects in the Remind popup for several emails.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "4" }
+    }
+  },
+  "alreadyReplied": {
+    "message": "$WHO$ already replied on $DATE$. You can still set a reminder.",
+    "description": "Shown when the email you're setting a reminder on already has a reply.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Lucía Fernández" },
+      "date": { "content": "$2", "example": "Fri 4 Dec" }
+    }
+  },
+  "alreadyRepliedOne": {
+    "message": "One of them already has a reply. You can still set reminders.",
+    "description": "Shown when one of several emails already has a reply."
+  },
+  "alreadyRepliedSome": {
+    "message": "$COUNT$ of them already have a reply. You can still set reminders.",
+    "description": "Shown when some of several emails already have a reply.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" }
+    }
+  },
+  "reminderDue": {
+    "message": "Reminder due:",
+    "description": "Start of the line at the top of the Remind popup when the email's reminder is due, followed by the date and time."
+  },
+  "oneHasReminder": {
+    "message": "One of these emails has a reminder.",
+    "description": "At the top of the Remind popup for several emails."
+  },
+  "manyHaveReminders": {
+    "message": "$COUNT$ of these emails have a reminder.",
+    "description": "At the top of the Remind popup for several emails.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" }
+    }
+  },
+  "footWorkdaysNow": {
+    "message": "Counted from now. Working days only, at $TIME$.",
+    "description": "Small print at the bottom of the Remind popup for emails you sent.",
+    "placeholders": {
+      "time": { "content": "$1", "example": "09:00" }
+    }
+  },
+  "footAllDaysNow": {
+    "message": "Counted from now, at $TIME$.",
+    "description": "Small print at the bottom of the Remind popup for emails you sent, when weekends count too.",
+    "placeholders": {
+      "time": { "content": "$1", "example": "09:00" }
+    }
+  },
+  "notYourEmail": {
+    "message": "Reminders are for emails you sent.",
+    "description": "Error in the Remind popup above an email you didn't send."
   },
 
   "remindersHeading": {

@@ -242,6 +242,65 @@ textarea {
   white-space: nowrap;
 }
 
+/* The Remind popup for emails you sent: which email, and replies already there */
+body.window {
+  width: auto;
+}
+
+.email {
+  margin: 4px 8px 8px;
+}
+
+.email-subject {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.email-meta {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.email-list {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.email-list li {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.replied {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 2px 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--due-bg);
+  font-size: 12px;
+}
+
+.replied svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  fill: none;
+  stroke: var(--due);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Date & time picker */
 .picker {
   display: flex;

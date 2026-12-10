@@ -15,7 +15,8 @@
  *   dueAt       when it becomes due if nobody replies (ms)
  *   choice      what you picked: { n, u } or { at } (see shared/time.js)
  *   note        your note, or ""
- *   mode        "sendNow", or "sendLater" if it waited in the Outbox
+ *   mode        "sendNow", "sendLater" if it waited in the Outbox, or "sent"
+ *               if you set it on an email you had already sent
  *   status      "waiting", "due", "replied" or "done"
  *   createdAt   when the reminder was made (ms)
  *
@@ -29,6 +30,10 @@
  *   separately    { name, email, at, subject }: a recipient's last email
  *                 that wasn't a reply to yours
  *   repliedAt, replyFrom { name, email }: the reply that cleared it
+ *
+ * Only on reminders set on an email already sent:
+ *   earlierReplies  Message-IDs of the replies that were already there, which
+ *                   don't end it; null if the check for them didn't finish
  */
 "use strict";
 

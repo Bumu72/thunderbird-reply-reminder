@@ -74,6 +74,51 @@ building and testing against Thunderbird 153 ESR.
   lower case, each with a list of values. `messages.getRaw()` reads the whole
   email; the add-on only calls it for delivery reports.
 
+## The Remind button above an email
+
+- **Changes to the button never answer while the email's header is hidden.**
+  `messageDisplayAction.enable()`, `disable()`, `setLabel()` and
+  `setTitle()` change the button, then wait for the next frame of every
+  email header (about:message) in the window (`updateWindow` in
+  `ExtensionToolbarButtons.sys.mjs`). When several emails are selected, the
+  header is hidden and never draws a frame, so the call never answers; even
+  `disable()` for all tabs waits on such a header. The add-on makes these
+  calls without waiting for the answer (`showOnDisplayButton`), and
+  Thunderbird still applies them in order. Waiting would stop all other work
+  of the add-on (new mail, due reminders), which runs one job at a time.
+- The button can't be hidden for some emails, only turned off. It starts off
+  (a call at the top of `background.js`, made each time the page starts) and
+  is set for each email in `messageDisplay.onMessagesDisplayed`, which wakes
+  the background page for every email shown. What's set for a tab stays until
+  it's changed, so every email shown sets all three: on or off, label and
+  tooltip.
+- In Manifest V3, `messageDisplay.getDisplayedMessages()` and
+  `onMessagesDisplayed` give a message list with pages, not an array.
+
+## The right-click item
+
+- **An event page's menu items are kept when Thunderbird restarts**, so the
+  item is made in `runtime.onInstalled` only, after `menus.removeAll()`.
+- Once an add-on listens to `menus.onShown`, it's told about every menu that
+  opens anywhere in Thunderbird, and the background page is woken for it. The
+  item starts hidden; `onShown` shows it when every email on the first page of
+  the selection is yours, then calls `menus.refresh()`. `onHidden` hides it
+  again, so it doesn't flash up in the next menu before `onShown` has run.
+- `info.selectedMessages` is a message list. `onShown` only looks at its
+  first page and aborts it; `onClicked` reads all of it.
+- The window is `windows.create({ type: "popup" })`. The page fits the window
+  to what's in it with `windows.update()`, and closes it after a choice
+  (`allowScriptsToClose`).
+
+## Reminders on emails you already sent
+
+- A reply that was already there when you set the reminder doesn't end it:
+  you set it knowing about that reply. The popup looks for such replies with
+  the same search as the last one before a reminder becomes due
+  (`answersTo`), and passes their Message-IDs on (`earlierReplies`). If you
+  choose before that search is done, replies dated before the reminder count
+  as already there.
+
 ## Sending
 
 - A failed send can be reported as sent: `compose.onAfterSend` without an

@@ -4,7 +4,7 @@ Two kinds of tests:
 
 | Folder | What it checks | Needs |
 | --- | --- | --- |
-| `node/` | Working days and due times, formats and settings; recognising replies, automatic replies, receipts and bounces from sample headers; the background script with a fake Thunderbird (setting a reminder, what's stored when an email is sent, the Outbox, failed sends, closed windows; new mail in any folder, due reminders, the last search, tags, the count and the notification); the Remind and Reminders popups in a browser with a fake Thunderbird API. A few seconds. | Node.js and Playwright |
+| `node/` | Working days and due times, formats and settings; recognising replies, automatic replies, receipts and bounces from sample headers; the background script with a fake Thunderbird (setting a reminder, what's stored when an email is sent, the Outbox, failed sends, closed windows; new mail in any folder, due reminders, the last search, tags, the count and the notification); reminders on emails you already sent: the Remind button above an email, the right-click item and its window, replies that were already there; the Remind and Reminders popups in a browser with a fake Thunderbird API; the installable file. A few seconds. | Node.js and Playwright |
 | `thunderbird/` | The real thing: a headless Thunderbird 153 with the add-on installed and a test mail server. | Linux, root, and `setup.sh` once |
 
 ## Run them
@@ -94,8 +94,23 @@ both can live on one machine:
 | 2829 | Marionette |
 | 8766 | Test channel between the test and the add-on |
 
-Each run keeps Thunderbird's profile and log in `TEST_HOME/runs/compose/` and
-`TEST_HOME/runs/replies/` for a look afterwards.
+`thunderbird/test_sent.py` puts emails into the test server's Sent folder, as
+if they had been sent from another device, and checks:
+
+- the Remind button above an email is on for an email you sent and greyed out
+  for one sent to you, through the add-on API and in the email's header
+- its popup shows the email, who it went to and when, and a reply that's
+  already there; a reminder set from it counts from now, keeps its note and
+  ignores that reply, and the button then shows the day
+- the reminder becomes due, with the No reply tag on the IMAP server, and a
+  new reply ends it
+- right-clicking two sent emails gives "Remind me if no reply…", whose window
+  shows both and sets both reminders; a reply to one ends only its reminder,
+  while both are still selected
+- the item isn't there for an email sent to you
+
+Each run keeps Thunderbird's profile and log in `TEST_HOME/runs/compose/`,
+`TEST_HOME/runs/replies/` and `TEST_HOME/runs/sent/` for a look afterwards.
 
 ## Files
 
@@ -106,12 +121,16 @@ Each run keeps Thunderbird's profile and log in `TEST_HOME/runs/compose/` and
 | `node/background.test.js` | The background script, loaded the way Thunderbird loads it, with `fake-thunderbird.js` standing in for Thunderbird: setting reminders and sending. |
 | `node/watch.test.js` | The same, with emails in folders: new mail, bounces, due reminders, the last search, tags, the count, the notification, a search that never answers. |
 | `node/compose-popup.test.js` | The Remind popup: choices and dates, the note, Pick date & time, Don't remind me, errors. |
+| `node/sent.test.js` | Reminders on emails you already sent, with the fake Thunderbird: the Remind button above an email (on, off, its label), setting and changing reminders from it, a hidden email header, replies that were already there, the right-click item and its window. |
+| `node/display-popup.test.js` | The Remind popup above an email, and the window for several emails: the email, "already replied", choices, notes, Don't remind me, errors. |
 | `node/reminders-popup.test.js` | The Reminders popup: due and waiting, names with addresses, bounces, "wrote to you separately", "auto-reply ignored", open, remove and Undo. |
+| `node/package.test.js` | The installable file: `build.sh` packages every file of the add-on and nothing else (no tests, notes or icon source), every file the manifest, pages and scripts refer to is in it, and every text they ask for exists. It runs `build.sh`. |
 | `node/fake-thunderbird.js`, `node/popup-fake.js` | The fakes of Thunderbird's add-on API used above. |
 | `setup.sh` | Installs Thunderbird 153 ESR and the test mail server (Linux, root). |
 | `run-all.sh` | Runs everything, or with `--quick` only the Node tests. |
 | `thunderbird/test_compose.py` | Step 1 in a real Thunderbird: the Remind popup, sending, a failed send, the Reminders popup, the bells on light and dark themes. |
 | `thunderbird/test_replies.py` | Step 2 in a real Thunderbird: replies in any folder, out-of-office replies, bounces, due reminders, tags, the count, opening emails in a window. |
+| `thunderbird/test_sent.py` | Step 3 in a real Thunderbird: the Remind button above an email and its popup, replies that were already there, the right-click item and its window for two emails. |
 | `thunderbird/harness.py` | Starts Thunderbird and the test servers; checks, waits, IMAP helpers. |
 | `thunderbird/rpc.js` | The test channel added to the installed copy of the add-on. |
 | `thunderbird/mn.py` | A small Marionette client. |

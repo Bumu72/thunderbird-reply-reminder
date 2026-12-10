@@ -13,11 +13,20 @@ function fakeMessenger({ tab = { id: 7, type: "messageCompose" }, handler }) {
     ${getMessage.toString()}
     window.__sent = [];
     window.__closed = false;
+    window.__windowUpdates = [];
     window.close = () => { window.__closed = true; };
     const __handler = ${handler};
     window.messenger = {
       i18n: { getMessage },
       tabs: { query: async () => [${JSON.stringify(tab)}] },
+      windows: {
+        getCurrent: async () => ({ id: 3, height: window.__windowHeight ?? window.outerHeight }),
+        update: async (id, props) => {
+          window.__windowUpdates.push({ id, ...props });
+          window.__windowHeight = props.height ?? window.__windowHeight;
+          return { id, ...props };
+        },
+      },
       runtime: {
         sendMessage: async message => {
           window.__sent.push(JSON.parse(JSON.stringify(message)));

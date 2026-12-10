@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "browser_specific_settings": {
@@ -36,6 +36,12 @@
     "default_icon": "icons/bell.svg",
     "default_popup": "compose/popup.html"
   },
+  "message_display_action": {
+    "default_label": "__MSG_remindLabel__",
+    "default_title": "__MSG_remindTitle__",
+    "default_icon": "icons/bell.svg",
+    "default_popup": "display/popup.html"
+  },
   "action": {
     "default_label": "__MSG_remindersLabel__",
     "default_title": "__MSG_remindersTitle__",
@@ -46,6 +52,7 @@
     "accountsRead",
     "alarms",
     "compose",
+    "menus",
     "messagesRead",
     "messagesTags",
     "messagesTagsList",

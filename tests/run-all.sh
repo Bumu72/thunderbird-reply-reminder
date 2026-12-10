@@ -22,12 +22,16 @@ run "dates, working days and settings" node node/time.test.js
 run "recognising replies" node node/replies.test.js
 run "background (fake Thunderbird)" node node/background.test.js
 run "watching mail and due reminders (fake Thunderbird)" node node/watch.test.js
+run "reminders on emails you sent (fake Thunderbird)" node node/sent.test.js
 run "Remind popup" node node/compose-popup.test.js
+run "Remind popup for emails you sent" node node/display-popup.test.js
 run "Reminders popup" node node/reminders-popup.test.js
+run "the installable file" node node/package.test.js
 
 if [ "${1:-}" != "--quick" ]; then
   run "Thunderbird: setting reminders and sending" python3 -u thunderbird/test_compose.py
   run "Thunderbird: replies, bounces and due reminders" python3 -u thunderbird/test_replies.py
+  run "Thunderbird: reminders on emails you sent" python3 -u thunderbird/test_sent.py
 fi
 
 echo

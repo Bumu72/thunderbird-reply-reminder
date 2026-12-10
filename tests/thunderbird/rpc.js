@@ -32,6 +32,67 @@ async function mainWindowId() {
   return windows.find(w => w.type === "normal").id;
 }
 
+/** What the Remind popup for emails you sent shows. */
+function readSent(doc) {
+  const shown = id => !doc.getElementById(id).hidden;
+  return {
+    subject: shown("email") ? doc.getElementById("email-subject").textContent : null,
+    meta: shown("email") ? doc.getElementById("email-meta").textContent : null,
+    count: shown("emails") ? doc.getElementById("emails-count").textContent : null,
+    subjects: texts(doc, "#emails-list li"),
+    replied: shown("replied") ? doc.getElementById("replied-text").textContent : null,
+    armed: shown("armed") ? `${doc.getElementById("armed-label").textContent} ${doc.getElementById("armed-when").textContent}`.trim() : null,
+    names: texts(doc, "#choices .choice-name"),
+    pressed: [...doc.querySelectorAll("#choices .item")].map(el => el.getAttribute("aria-pressed")),
+    note: doc.getElementById("note").value,
+    foot: doc.getElementById("foot").textContent,
+    status: shown("status") ? doc.getElementById("status").textContent : null,
+    width: doc.documentElement.getBoundingClientRect().width,
+    overflowX: doc.documentElement.scrollWidth > doc.documentElement.clientWidth,
+  };
+}
+
+/**
+ * Reads the Remind popup for emails you sent, then optionally waits for the
+ * line about replies, types a note, clicks "Don't remind me" or a choice.
+ */
+async function actOnSent(view, action, isOpen) {
+  const doc = view.document;
+  if (action.waitReplied) {
+    for (let i = 0; i < 80 && doc.getElementById("replied").hidden; i++) {
+      await sleep(250);
+    }
+  }
+  if (action.wait) {
+    await sleep(action.wait);
+  }
+  const out = readSent(doc);
+  if (action.note != null) {
+    doc.getElementById("add-note").click();
+    const note = doc.getElementById("note");
+    note.value = action.note;
+    note.dispatchEvent(new view.Event("input"));
+    await sleep(400);
+  }
+  if (action.clear) {
+    doc.getElementById("clear").click();
+    await sleep(800);
+    out.armedAfterClear = !doc.getElementById("armed").hidden;
+  }
+  if (action.choose != null) {
+    doc.querySelectorAll("#choices .item")[action.choose].click();
+    for (let i = 0; i < 20 && isOpen(); i++) {
+      await sleep(250);
+    }
+    out.closed = !isOpen();
+  } else if (action.close !== false) {
+    view.close();
+  }
+  return out;
+}
+
+const sentWindowView = () => messenger.extension.getViews().find(v => v.location.href.includes("display/popup.html?ids="));
+
 const RPC_COMMANDS = {
   newCompose: async details => {
     const tab = await messenger.compose.beginNew(details);
@@ -145,6 +206,64 @@ const RPC_COMMANDS = {
       view.close();
     }
     return out;
+  },
+
+  // The mail tab in the main window.
+  mailTab: async () => {
+    const [tab] = await messenger.tabs.query({ type: "mail", windowId: await mainWindowId() });
+    return { tabId: tab.id, windowId: tab.windowId };
+  },
+  // Selects emails in the mail tab by Message-ID, as when you click them.
+  select: async (tabId, messageIds) => {
+    const ids = [];
+    for (const messageId of messageIds) {
+      const list = await messenger.messages.query({ headerMessageId: messageId, autoPaginationTimeout: 0 });
+      ids.push(list.messages[0].id);
+    }
+    await messenger.mailTabs.setSelectedMessages(tabId, ids);
+    return ids;
+  },
+  displayButton: async tabId => ({
+    enabled: await messenger.messageDisplayAction.isEnabled({ tabId }),
+    label: await messenger.messageDisplayAction.getLabel({ tabId }),
+    title: await messenger.messageDisplayAction.getTitle({ tabId }),
+  }),
+  // The Remind popup above the email shown in a window's mail tab.
+  sentPopup: async (windowId, action = {}) => {
+    const opened = await messenger.messageDisplayAction.openPopup({ windowId });
+    const ready = doc => doc.getElementById("email") && (doc.querySelector("#choices .item .choice-name")?.textContent || !doc.getElementById("status").hidden);
+    const view = await popupView(ready);
+    if (!view) {
+      return { error: "the Remind popup above the email did not render", opened };
+    }
+    return actOnSent(view, action, () => messenger.extension.getViews({ type: "popup" }).some(v => v.document.getElementById("email")));
+  },
+  // The window from "Remind me if no reply…".
+  sentWindow: async (action = {}) => {
+    let view = null;
+    for (let i = 0; i < 60 && !view; i++) {
+      view = sentWindowView();
+      if (!view?.document.querySelector("#choices .item .choice-name")?.textContent) {
+        view = null;
+        await sleep(250);
+      }
+    }
+    if (!view) {
+      return { error: "the Remind window did not open" };
+    }
+    await sleep(500); // lets it fit itself to what's in it
+    const [win] = await messenger.windows.getAll({ windowTypes: ["popup"] });
+    const size = {
+      windowType: win?.type ?? null,
+      inner: view.innerHeight,
+      content: Math.ceil(view.document.body.getBoundingClientRect().height),
+      title: view.document.title,
+    };
+    return { ...(await actOnSent(view, { ...action, close: false }, () => Boolean(sentWindowView()))), ...size };
+  },
+  closeSentWindow: async () => {
+    sentWindowView()?.close();
+    return true;
   },
 
   // The Reminders popup in the main window: what it lists.

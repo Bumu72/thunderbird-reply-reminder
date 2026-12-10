@@ -343,7 +343,7 @@ async function checkMessage(message, round) {
   }
   const at = timeOf(message);
   const refs = ReplyCheck.referencedIds(headers);
-  for (const reminder of round.reminders.filter(r => refs.has(r.messageId))) {
+  for (const reminder of round.reminders.filter(r => refs.has(r.messageId) && !earlierReply(r, message))) {
     const verdict = ReplyCheck.classify(headers, reminder.subject);
     if (verdict === "reply") {
       await markReplied(reminder, from, at, round);
@@ -391,12 +391,17 @@ async function checkNewMail(folder, list) {
 // ---------------------------------------------------------------------------
 // Due reminders
 
-/** The last search for a reply in all folders, just before a reminder becomes due. */
-async function findReply(reminder, round) {
-  const base = ReplyCheck.baseSubject(reminder.subject);
+/**
+ * Emails from other people that answer yours, found by searching every
+ * folder: { message, from, verdict }, where verdict is "reply" or "automatic".
+ * `email` is { messageId, subject, people, sentAt }.
+ */
+async function* answersTo(email, mine) {
+  const base = ReplyCheck.baseSubject(email.subject);
   // Thunderbird searches subjects exactly; without one, search by recipient.
-  const searches = base ? [{ subject: base.slice(0, 60) }] : everyone(reminder).slice(0, 10).map(p => ({ author: p.email }));
-  const since = new Date(reminder.sentAt - CLOCK_SLACK_MS);
+  const searches = base ? [{ subject: base.slice(0, 60) }] : email.people.slice(0, 10).map(p => ({ author: p.email }));
+  const since = new Date(email.sentAt - CLOCK_SLACK_MS);
+  const seen = new Set();
   for (const criteria of searches) {
     let found = [];
     try {
@@ -407,24 +412,57 @@ async function findReply(reminder, round) {
       console.warn("Reply Reminder: the search for a reply failed", e);
     }
     for (const message of found) {
-      if (message.junk || skipFolder(message.folder) || message.headerMessageId === reminder.messageId) {
+      if (seen.has(message.id) || message.junk || skipFolder(message.folder) || message.headerMessageId === email.messageId) {
         continue;
       }
+      seen.add(message.id);
       const from = await senderOf(message);
-      if (!from || round.mine.has(from.email.toLowerCase())) {
+      if (!from || mine.has(from.email.toLowerCase())) {
         continue;
       }
       const headers = await headersOf(message);
-      if (!headers || !ReplyCheck.referencedIds(headers).has(reminder.messageId)) {
+      if (!headers || !ReplyCheck.referencedIds(headers).has(email.messageId)) {
         continue;
       }
-      const verdict = ReplyCheck.classify(headers, reminder.subject);
-      if (verdict === "reply") {
-        return { from, at: timeOf(message) };
+      const verdict = ReplyCheck.classify(headers, email.subject);
+      if (verdict === "reply" || verdict === "automatic") {
+        yield { message, from, verdict };
       }
-      if (verdict === "automatic" && !reminder.autoReply) {
-        await noteOn(reminder, { autoReply: { name: from.name || "", email: from.email, at: timeOf(message) } }, round);
-      }
+    }
+  }
+}
+
+const emailOf = reminder => ({
+  messageId: reminder.messageId,
+  subject: reminder.subject,
+  people: everyone(reminder),
+  sentAt: reminder.sentAt,
+});
+
+/**
+ * A reply that was already there when you set a reminder on an email you had
+ * sent doesn't end the reminder: you set it knowing about that reply. The
+ * Remind popup looks for them; if it didn't get to finish, replies dated
+ * before the reminder count as already there.
+ */
+function earlierReply(reminder, message) {
+  if (Array.isArray(reminder.earlierReplies)) {
+    return reminder.earlierReplies.includes(cleanMessageId(message.headerMessageId));
+  }
+  return reminder.mode === "sent" && timeOf(message) < reminder.createdAt;
+}
+
+/** The last search for a reply in all folders, just before a reminder becomes due. */
+async function findReply(reminder, round) {
+  for await (const { message, from, verdict } of answersTo(emailOf(reminder), round.mine)) {
+    if (earlierReply(reminder, message)) {
+      continue;
+    }
+    if (verdict === "reply") {
+      return { from, at: timeOf(message) };
+    }
+    if (!reminder.autoReply) {
+      await noteOn(reminder, { autoReply: { name: from.name || "", email: from.email, at: timeOf(message) } }, round);
     }
   }
   return null;
@@ -777,6 +815,9 @@ async function changed(reminders, round = null) {
   const active = await ReminderStore.active();
   await showCount(active, settings);
   await scheduleNext(active);
+  if (latest.size) {
+    await refreshDisplayButtons(active);
+  }
   await notify((round?.newlyDue ?? []).filter(r => latest.get(r.id)?.status === "due"), settings);
 }
 
@@ -795,6 +836,7 @@ async function regularCheck() {
 async function startUp() {
   await messenger.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_MINUTES });
   await regularCheck();
+  await refreshDisplayButtons();
 }
 
 messenger.messages.onNewMailReceived.addListener(
@@ -815,6 +857,212 @@ messenger.notifications.onClicked.addListener(id =>
 
 messenger.runtime.onStartup.addListener(() => job(startUp).catch(e => console.error("Reply Reminder: start-up failed", e)));
 messenger.runtime.onInstalled.addListener(() => job(startUp).catch(e => console.error("Reply Reminder: start-up failed", e)));
+
+// ---------------------------------------------------------------------------
+// Reminders on emails you already sent: the Remind button above an email, and
+// "Remind me if no reply…" when you right-click emails you sent.
+
+// Emails in these folders haven't been sent.
+const UNSENT_FOLDERS = ["drafts", "templates", "outbox"];
+// The most emails one right-click sets reminders on.
+const MAX_SENT_SELECTION = 100;
+// The most emails the Remind popup checks for replies.
+const MAX_REPLY_CHECKS = 20;
+// The most replies from before a reminder that it keeps track of.
+const MAX_EARLIER_REPLIES = 50;
+const MENU_ID = "remind-sent";
+const SENT_WINDOW = { width: 380, height: 560 };
+
+/** The sender's address alone, in lower case. */
+function authorAddress(message) {
+  const author = String(message?.author ?? "");
+  const match = /<([^<>]*)>\s*$/.exec(author);
+  return (match ? match[1] : author).trim().toLowerCase();
+}
+
+/** An email you sent, from any of your identities, that has gone out. */
+function sentByMe(message, mine) {
+  if (!message?.folder || message.external) {
+    return false;
+  }
+  const uses = message.folder.specialUse || [];
+  if (uses.some(use => UNSENT_FOLDERS.includes(use))) {
+    return false;
+  }
+  return uses.includes("sent") || mine.has(authorAddress(message));
+}
+
+/** The messages in a message list, from all its pages, up to `limit`. */
+async function allMessages(list, limit = Infinity) {
+  if (Array.isArray(list)) {
+    return list.slice(0, limit);
+  }
+  const found = [];
+  let page = list;
+  while (page) {
+    found.push(...(page.messages || []));
+    if (!page.id) {
+      break;
+    }
+    if (found.length >= limit) {
+      await messenger.messages.abortList(page.id).catch(() => {});
+      break;
+    }
+    page = await messenger.messages.continueList(page.id);
+  }
+  return found.slice(0, limit);
+}
+
+const validIds = ids => (Array.isArray(ids) ? ids.filter(Number.isInteger).slice(0, MAX_SENT_SELECTION) : []);
+const cleanIds = ids => (Array.isArray(ids) ? [...new Set(ids.map(cleanMessageId).filter(Boolean))].slice(0, MAX_EARLIER_REPLIES) : null);
+
+async function messagesById(ids) {
+  const found = await Promise.all(ids.map(id => messenger.messages.get(id).catch(() => null)));
+  return found.filter(Boolean);
+}
+
+/** The identity an email was sent from, preferring the account it's in. */
+function identityOf(message, identities) {
+  const author = authorAddress(message);
+  const same = identity => sameAddress(identity.email, author);
+  return (identities.find(i => same(i) && i.accountId === message.folder?.accountId) ?? identities.find(same))?.id ?? null;
+}
+
+/**
+ * The Remind button above an email: on for one email you sent, with the day
+ * of its reminder ("Remind · Mon 14", "Remind · due"); off for anything else.
+ *
+ * Thunderbird answers these calls only once it has drawn the email's header,
+ * which never happens while the header is hidden (when several emails are
+ * selected), so they're made without waiting for the answer (see
+ * DEVELOPMENT.md). Thunderbird still handles them in order.
+ */
+function showOnDisplayButton(tabId, messages, mine, reminders) {
+  const action = messenger.messageDisplayAction;
+  const [message] = messages;
+  let enabled = false;
+  let label = null;
+  let title = t("remindTitleNotMine");
+  if (messages.length === 1 && sentByMe(message, mine)) {
+    const messageId = cleanMessageId(message.headerMessageId);
+    const reminder = reminders.find(r => r.messageId === messageId);
+    enabled = true;
+    title = null;
+    if (reminder?.status === "due") {
+      label = t("remindLabelDue");
+      title = t("remindTitleDue");
+    } else if (reminder) {
+      const due = new Date(reminder.dueAt);
+      label = t("remindLabelSet", T.shortDay(due));
+      title = t("remindTitleSet", T.formatDateTime(due));
+    }
+  }
+  const calls = [enabled ? action.enable(tabId) : action.disable(tabId), action.setLabel({ tabId, label }), action.setTitle({ tabId, title })];
+  for (const call of calls) {
+    // Fails only if the tab has closed in the meantime.
+    call.catch(() => {});
+  }
+}
+
+/** Brings the Remind buttons above the emails shown right now up to date. */
+async function refreshDisplayButtons(reminders = null) {
+  let tabs = [];
+  try {
+    tabs = (await messenger.tabs.query({})).filter(tab => tab.type === "mail" || tab.type === "messageDisplay");
+  } catch (e) {
+    return;
+  }
+  if (!tabs.length) {
+    return;
+  }
+  const mine = await myAddresses();
+  const active = reminders ?? (await ReminderStore.active());
+  for (const tab of tabs) {
+    try {
+      const messages = await allMessages(await messenger.messageDisplay.getDisplayedMessages(tab.id), 2);
+      showOnDisplayButton(tab.id, messages, mine, active);
+    } catch (e) {
+      // The tab has closed in the meantime.
+    }
+  }
+}
+
+async function showForDisplayed(tab, list) {
+  await loadSettings();
+  const messages = await allMessages(list, 2);
+  showOnDisplayButton(tab.id, messages, await myAddresses(), await ReminderStore.active());
+}
+
+// The Remind button above an email is off until an email you sent is shown.
+messenger.messageDisplayAction.disable().catch(() => {});
+
+messenger.messageDisplay.onMessagesDisplayed.addListener((tab, list) =>
+  showForDisplayed(tab, list).catch(e => console.error("Reply Reminder: could not update the Remind button", e))
+);
+
+/** The right-click item. Thunderbird keeps it until the add-on is updated. */
+async function createMenu() {
+  await messenger.menus.removeAll();
+  messenger.menus.create({ id: MENU_ID, title: t("menuRemindSent"), contexts: ["message_list"], visible: false });
+}
+
+/** The right-click item shows when every email you right-clicked is one you sent. */
+async function showMenuFor(info) {
+  const list = info.selectedMessages;
+  if (list?.id) {
+    messenger.messages.abortList(list.id).catch(() => {});
+  }
+  const first = list?.messages ?? [];
+  const mine = await myAddresses();
+  const visible = first.length > 0 && first.every(message => sentByMe(message, mine));
+  await messenger.menus.update(MENU_ID, { visible });
+  await messenger.menus.refresh();
+}
+
+/** "Remind me if no reply…": the Remind popup, in a small window of its own. */
+async function openSentWindow(info, tab) {
+  const mine = await myAddresses();
+  const sent = (await allMessages(info.selectedMessages)).filter(message => sentByMe(message, mine));
+  if (!sent.length) {
+    return;
+  }
+  const ids = sent.slice(0, MAX_SENT_SELECTION).map(message => message.id);
+  const url = messenger.runtime.getURL(`display/popup.html?ids=${ids.join(",")}&total=${sent.length}`);
+  const { width, height } = SENT_WINDOW;
+  const parent = tab?.windowId ? await messenger.windows.get(tab.windowId).catch(() => null) : null;
+  const where = parent
+    ? {
+        left: Math.round(parent.left + (parent.width - width) / 2),
+        top: Math.round(parent.top + Math.max(0, Math.min(120, (parent.height - height) / 2))),
+      }
+    : {};
+  // One such window at a time: the last one is closed.
+  const { sentWindow } = await messenger.storage.session.get("sentWindow");
+  if (sentWindow) {
+    await messenger.windows.remove(sentWindow).catch(() => {});
+  }
+  const created = await messenger.windows.create({ url, type: "popup", width, height, ...where, allowScriptsToClose: true });
+  await messenger.storage.session.set({ sentWindow: created.id });
+}
+
+messenger.menus.onShown.addListener(info => {
+  if (!info.contexts?.includes("message_list")) {
+    return undefined;
+  }
+  return showMenuFor(info).catch(e => console.error("Reply Reminder: could not update the right-click menu", e));
+});
+
+// Hidden again once the menu closes, so it doesn't flash up for other emails.
+messenger.menus.onHidden.addListener(() => messenger.menus.update(MENU_ID, { visible: false }).catch(() => {}));
+
+messenger.menus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== MENU_ID) {
+    return undefined;
+  }
+  return openSentWindow(info, tab).catch(e => console.error("Reply Reminder: could not open the Remind window", e));
+});
+
+messenger.runtime.onInstalled.addListener(() => createMenu().catch(e => console.error("Reply Reminder: could not add the right-click item", e)));
 
 // ---------------------------------------------------------------------------
 // Requests from the popups
@@ -888,6 +1136,151 @@ const HANDLERS = {
       }
       return { ok: true };
     });
+  },
+
+  // The Remind popup for emails you sent opens: the email above which it was
+  // opened (tabId), or the ones you right-clicked (messageIds).
+  async sentState({ tabId, messageIds }) {
+    const settings = await loadSettings();
+    const mine = await myAddresses();
+    const messages = Number.isInteger(tabId)
+      ? await allMessages(await messenger.messageDisplay.getDisplayedMessages(tabId), MAX_SENT_SELECTION)
+      : await messagesById(validIds(messageIds));
+    const active = new Map((await ReminderStore.active()).map(r => [r.messageId, r]));
+    const emails = [];
+    for (const message of messages.filter(m => sentByMe(m, mine))) {
+      emails.push({
+        id: message.id,
+        subject: message.subject || "",
+        to: await parseAddresses(message.recipients),
+        cc: await parseAddresses(message.ccList),
+        sentAt: timeOf(message),
+        reminder: active.get(cleanMessageId(message.headerMessageId)) ?? null,
+      });
+    }
+    return { settings, emails };
+  },
+
+  // Replies that are already there, for "Elena already replied on …". Each
+  // email gets { replies: their Message-IDs, latest: { name, email, at } }.
+  async repliedCheck({ messageIds }) {
+    const mine = await myAddresses();
+    const results = {};
+    for (const message of await messagesById(validIds(messageIds).slice(0, MAX_REPLY_CHECKS))) {
+      const email = {
+        messageId: cleanMessageId(message.headerMessageId),
+        subject: message.subject || "",
+        people: await parseAddresses([...(message.recipients || []), ...(message.ccList || []), ...(message.bccList || [])]),
+        sentAt: timeOf(message),
+      };
+      const replies = [];
+      let latest = null;
+      for await (const { message: reply, from, verdict } of answersTo(email, mine)) {
+        if (verdict !== "reply") {
+          continue;
+        }
+        replies.push(cleanMessageId(reply.headerMessageId));
+        const at = timeOf(reply);
+        if (!latest || at > latest.at) {
+          latest = { name: from.name || "", email: from.email, at };
+        }
+      }
+      results[message.id] = { replies: cleanIds(replies), latest };
+    }
+    return { results };
+  },
+
+  // A reminder on emails you sent, counted from now. One that's already set
+  // is changed. `earlierReplies` are the replies the popup found, by email.
+  setSent({ messageIds, choice, note, earlierReplies }) {
+    const ids = validIds(messageIds);
+    if (!ids.length || !T.isChoice(choice)) {
+      return { ok: false };
+    }
+    if ("at" in choice && !T.isFarEnoughAhead(new Date(choice.at))) {
+      return { ok: false, past: true };
+    }
+    return job(async () => {
+      const settings = await loadSettings();
+      const mine = await myAddresses();
+      const identities = await messenger.identities.list().catch(() => []);
+      const now = Date.now();
+      const dueAt = T.dueFor(choice, new Date(now), settings).getTime();
+      const active = new Map((await ReminderStore.active()).map(r => [r.messageId, r]));
+      const saved = [];
+      for (const message of await messagesById(ids)) {
+        const messageId = cleanMessageId(message.headerMessageId);
+        if (!messageId || !sentByMe(message, mine)) {
+          continue;
+        }
+        const earlier = cleanIds(earlierReplies?.[message.id]);
+        const current = active.get(messageId);
+        if (current) {
+          const changes = { choice, dueAt, status: "waiting", dueSince: null, reason: null };
+          if (typeof note === "string") {
+            changes.note = cleanNote(note);
+          }
+          if (earlier) {
+            changes.earlierReplies = cleanIds([...(current.earlierReplies || []), ...earlier]);
+          }
+          const updated = await ReminderStore.update(current.id, changes, ReminderStore.isActive);
+          if (updated) {
+            active.set(messageId, updated);
+            saved.push(updated);
+          }
+          continue;
+        }
+        const reminder = await ReminderStore.add({
+          id: crypto.randomUUID(),
+          messageId,
+          subject: message.subject || "",
+          to: await parseAddresses(message.recipients),
+          cc: await parseAddresses(message.ccList),
+          bcc: await parseAddresses(message.bccList),
+          identityId: identityOf(message, identities),
+          sentAt: timeOf(message),
+          dueAt,
+          choice,
+          note: cleanNote(note),
+          mode: "sent",
+          status: "waiting",
+          createdAt: now,
+          copyFolderId: message.folder.id,
+          earlierReplies: earlier,
+        });
+        active.set(messageId, reminder);
+        saved.push(reminder);
+      }
+      if (saved.length) {
+        await changed(saved);
+      }
+      return { ok: saved.length > 0 };
+    });
+  },
+
+  // "Don't remind me" in the Remind popup for emails you sent.
+  clearSent({ ids }) {
+    const wanted = Array.isArray(ids) ? ids.filter(id => typeof id === "string") : [];
+    return job(async () => {
+      const gone = [];
+      for (const id of wanted) {
+        const reminder = await ReminderStore.get(id);
+        if (reminder && ReminderStore.isActive(reminder)) {
+          await ReminderStore.remove(id);
+          gone.push({ ...reminder, status: "removed" });
+        }
+      }
+      if (gone.length) {
+        await changed(gone);
+      }
+      return { ok: true };
+    });
+  },
+
+  // The note on a sent email's reminder, as you type it.
+  async noteSent({ id, note }) {
+    const updated = typeof id === "string" ? await ReminderStore.update(id, { note: cleanNote(note) }, ReminderStore.isActive) : null;
+    return { ok: Boolean(updated) };
   },
 
   // Undo in the Reminders popup: the reminder as it was before it was removed.

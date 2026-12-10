@@ -198,6 +198,13 @@ function loadBackground({
   displayHangs = false,
   // Called with each messageDisplay.open, as Thunderbird starts loading.
   onDisplay = () => {},
+  // Open tabs ({ id, type, windowId }) and the emails each one shows.
+  tabs = [],
+  displayed = {},
+  windows = [{ id: 1, left: 100, top: 50, width: 1200, height: 800 }],
+  // As in Thunderbird 153 while the email's header is hidden (several emails
+  // selected): changes to the Remind button above it apply, but never answer.
+  headerHidden = false,
 } = {}) {
   const labels = {};
   const titles = {};
@@ -208,6 +215,29 @@ function loadBackground({
   const notifications = [];
   const alarms = {};
   const popups = [];
+  // The Remind button above an email: its state for all tabs, and per tab.
+  const display = { all: { enabled: true, label: null, title: null }, tabs: {} };
+  const setDisplay = (tabId, changes) => {
+    if (tabId == null) {
+      Object.assign(display.all, changes);
+    } else {
+      display.tabs[tabId] = { ...display.tabs[tabId], ...changes };
+    }
+  };
+  /** What the button above the email in this tab shows. */
+  const button = tabId => {
+    const own = display.tabs[tabId] || {};
+    const pick = key => (own[key] !== undefined && own[key] !== null ? own[key] : display.all[key]);
+    return { enabled: own.enabled ?? display.all.enabled, label: pick("label") ?? getMessage("remindLabel"), title: pick("title") ?? getMessage("remindTitle") };
+  };
+  const shown = structuredClone(displayed);
+  const header = { hidden: headerHidden };
+  const answer = () => (header.hidden ? new Promise(() => {}) : Promise.resolve());
+  const menu = { items: new Map(), refreshes: 0 };
+  const openWindows = new Map(windows.map(w => [w.id, structuredClone(w)]));
+  const createdWindows = [];
+  const removedWindows = [];
+  let nextWindow = 100;
   const messenger = {
     i18n: { getMessage },
     storage: { local: storageArea(settings ? { settings } : {}), session: storageArea() },
@@ -290,8 +320,56 @@ function loadBackground({
         titles[tabId] = title;
       },
     },
+    messageDisplayAction: {
+      enable: tabId => (setDisplay(tabId, { enabled: true }), answer()),
+      disable: tabId => (setDisplay(tabId, { enabled: false }), answer()),
+      setLabel: ({ tabId, label }) => (setDisplay(tabId, { label }), answer()),
+      setTitle: ({ tabId, title }) => (setDisplay(tabId, { title }), answer()),
+    },
+    menus: {
+      create: props => {
+        if (menu.items.has(props.id)) {
+          throw new Error(`The menu id ${props.id} already exists in menus.create.`);
+        }
+        menu.items.set(props.id, structuredClone(props));
+        return props.id;
+      },
+      removeAll: async () => menu.items.clear(),
+      update: async (id, props) => {
+        const item = menu.items.get(id);
+        if (item) {
+          Object.assign(item, structuredClone(props));
+        }
+      },
+      refresh: async () => {
+        menu.refreshes++;
+      },
+      onShown: event(),
+      onHidden: event(),
+      onClicked: event(),
+    },
+    windows: {
+      get: async id => {
+        if (!openWindows.has(id)) {
+          throw new Error(`Invalid window ID: ${id}`);
+        }
+        return structuredClone(openWindows.get(id));
+      },
+      create: async props => {
+        const created = { id: nextWindow++, ...structuredClone(props) };
+        openWindows.set(created.id, created);
+        createdWindows.push(created);
+        return structuredClone(created);
+      },
+      remove: async id => {
+        if (!openWindows.delete(id)) {
+          throw new Error(`Invalid window ID: ${id}`);
+        }
+        removedWindows.push(id);
+      },
+    },
     compose: { onAfterSend: event() },
-    tabs: { onRemoved: event() },
+    tabs: { onRemoved: event(), query: async () => structuredClone(tabs) },
     runtime: {
       onMessage: event(),
       onStartup: event(),
@@ -300,6 +378,8 @@ function loadBackground({
     },
     messengerUtilities: { parseMailboxString: async text => parseMailboxString(text) },
     messageDisplay: {
+      getDisplayedMessages: async tabId => store.listOf(...(shown[tabId] || [])),
+      onMessagesDisplayed: event(),
       open: props => {
         opened.push(props);
         onDisplay(props);
@@ -326,7 +406,34 @@ function loadBackground({
     vm.runInContext(fs.readFileSync(path.join(ADDON, file), "utf8"), context, { filename: file });
   }
   const send = message => messenger.runtime.onMessage.listeners[0](message);
-  return { messenger, context, labels, titles, opened, clock, send, store, tagList, badge, notifications, alarms, popups };
+  /** Shows these emails in a tab, as when you click one, and tells the add-on. */
+  const showEmails = async (tabId, ...ids) => {
+    shown[tabId] = ids;
+    const tab = tabs.find(x => x.id === tabId) ?? { id: tabId, type: "mail", windowId: 1 };
+    await messenger.messageDisplay.onMessagesDisplayed.fire(structuredClone(tab), store.listOf(...ids));
+  };
+  return {
+    messenger,
+    context,
+    labels,
+    titles,
+    opened,
+    clock,
+    send,
+    store,
+    tagList,
+    badge,
+    notifications,
+    alarms,
+    popups,
+    display,
+    header,
+    button,
+    showEmails,
+    menu,
+    createdWindows,
+    removedWindows,
+  };
 }
 
 module.exports = { ADDON, MESSAGES, getMessage, loadBackground, parseMailboxString };

@@ -1,17 +1,18 @@
 # Reply Reminder for Thunderbird
 
 Get reminded when nobody replies to an email you sent. Turn it on for a single
-email while you write it, with the **Remind** button next to Schedule.
+email while you write it, with the **Remind** button next to Schedule, or
+afterwards for emails you already sent.
 
 Made by [bumu.studio](https://bumu.studio), built with
 [Claude Code](https://claude.com/claude-code). A companion to
 [Schedule Send](https://github.com/Bumu72/thunderbird-schedule-send).
 
-> **Work in progress.** This is step 2 of 6 (see [PLAN.md](PLAN.md)). Replies
-> are noticed, and reminders become due when nobody replies. Still to come:
-> reminders on emails you already sent (step 3); Snooze, Done, Write
-> follow-up, the full list and the settings page (step 4); working with
-> Schedule Send (step 5).
+> **Work in progress.** This is step 3 of 6 (see [PLAN.md](PLAN.md)). Replies
+> are noticed, reminders become due when nobody replies, and you can set them
+> on emails you already sent. Still to come: Snooze, Done, Write follow-up,
+> the full list and the settings page (step 4); working with Schedule Send
+> (step 5).
 
 ## Install
 
@@ -22,8 +23,9 @@ Made by [bumu.studio](https://bumu.studio), built with
    file and confirm.
 
 Requires **Thunderbird 153 or newer**. The **Remind** button appears in the
-compose window toolbar, and **Reminders** in the main window toolbar. If you
-don't see one, right-click the toolbar → Customize… and drag it in.
+compose window toolbar and above the emails you read, and **Reminders** in the
+main window toolbar. If you don't see one in a toolbar, right-click the
+toolbar → Customize… and drag it in.
 
 ## Using it
 
@@ -43,6 +45,22 @@ change the choice, add a note ("What are you waiting for?"), or click
 
 The countdown starts when you send the email. If you close the window
 without sending, the reminder is dropped.
+
+### Emails you already sent
+
+Open an email you sent and click **Remind** above it, next to Reply and
+Forward. Or right-click one or more emails you sent and choose **Remind me if
+no reply…**: a small window opens for all of them. Both offer the same
+choices, counted from now rather than from when you sent the email.
+
+- The button is greyed out above emails someone sent you, and the menu item
+  only appears when every email you right-clicked is yours.
+- If someone has already replied, the popup says so ("Lucía Fernández already
+  replied on Fri 4 Dec") and you can still set the reminder. Replies that were
+  already there don't end it; a new one does.
+- Once a reminder is set, the button above the email shows its day, or
+  **Remind · due**. Click it to change the reminder, its note, or click
+  **Don't remind me**.
 
 Click **Reminders** in the main window to see your reminders: what's due, and
 what's still waiting for a reply. Click one to open your email; click × to
@@ -91,9 +109,10 @@ Thunderbird has looked into the folder by then.
 - Reminders are kept by Thunderbird on this computer. The add-on makes no
   network requests and collects no data.
 - Nothing is added to the emails you send: no text, no hidden header.
-- To recognise replies, it reads the headers of new emails. It only reads a
-  whole email when that email is a delivery report, to see which email
-  bounced.
+- To recognise replies, it reads the headers of new emails, and of emails
+  with the same subject when it looks for replies that are already there. It
+  only reads a whole email when that email is a delivery report, to see which
+  email bounced.
 - The tags **No reply** and **Waiting for reply** are kept on your emails like
   any other tag. With IMAP your mail server stores them too, where only your
   own mail apps see them.
@@ -105,7 +124,8 @@ Thunderbird has looked into the folder by then.
 | `accountsRead` | Know which emails are yours (your identities), and watch all folders for replies. |
 | `alarms` | Wake up when a reminder is due. |
 | `compose` | Know when you send an email that has a reminder, and which email it was. |
-| `messagesRead` | Recognise replies, find your sent email (also when it waits in the Outbox), and open it from the Reminders list. |
+| `menus` | The item "Remind me if no reply…" when you right-click emails you sent. |
+| `messagesRead` | Recognise replies, find your sent email (also when it waits in the Outbox), open it from the Reminders list, and know which email the Remind button above an email is for. |
 | `messagesTags`, `messagesTagsList` | Create the No reply and Waiting for reply tags. |
 | `messagesUpdate` | Put those tags on your sent email, and take them off again. |
 | `notifications` | The notification when a reminder is due, if you turn it on. |
@@ -120,13 +140,17 @@ manifest.json        add-on manifest (Manifest V3)
 background/          keeps reminders (store.js), recognises replies (replies.js), and notices
                      sent emails, new mail and due reminders (background.js)
 compose/             the Remind popup in the compose window
+display/             the Remind popup for emails you already sent: above an email, or in the
+                     window from the right-click menu
 reminders/           the Reminders popup in the main window
-shared/              dates and times, the date & time picker, settings, texts, popup styles
+shared/              dates and times, the date & time picker, the choices both Remind popups
+                     share (remind-form.js), settings, texts, popup styles
 _locales/en/         every text the add-on shows, ready for translation
 icons/               the bell (light or dark by itself) and add-on icons (addon.svg is the source of the PNGs)
 tests/               automated tests (see tests/README.md)
 DEVELOPMENT.md       notes for developers: Thunderbird quirks the code works around
-build.sh             builds dist/reply-reminder-<version>.xpi
+build.sh             builds dist/reply-reminder-<version>.xpi from the folders it lists: add a new
+                     folder there (tests/node/package.test.js checks nothing is left out)
 PLAN.md              what version 1 does, and the steps to get there
 ```
 
