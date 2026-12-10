@@ -37,6 +37,29 @@ building and testing against Thunderbird 153 ESR.
   subject, which has "Re:" removed. The last search before a reminder becomes
   due uses your subject without its "Re:", "AW:" or "Fwd:".
 
+## Opening an email
+
+- **`messageDisplay.open({ headerMessageId })` opens the first copy with that
+  Message-ID that Thunderbird comes across** (`MailUtils.getMsgHdrForMsgId`,
+  account by account, folder by folder). For an email you also sent to
+  yourself, that's the one in the Inbox. It can also be a copy Thunderbird
+  can't load.
+- **After another device or a server rule moves an email, Thunderbird still
+  lists it in the old folder** until it checks that folder again. If the copy
+  isn't kept on the computer, `messages.getHeaders` comes back empty or
+  throws "Error reading message", and opening it shows an empty window.
+  `messageDisplay.open` only answers once the email has loaded (`MsgLoaded`),
+  so for such a copy it never does.
+- So the add-on picks the copy itself (`copyToOpen`): the one in
+  `copyFolderId` first, then others, with Drafts, Trash and the like last. It
+  skips copies whose headers come back empty, waits at most `OPEN_WAIT_MS` for
+  the open, and tries another copy if Thunderbird drops the one it's loading
+  in the meantime. If Thunderbird lists the email only where it can't load
+  it, the popup says to click Get Messages.
+- **Not covered:** a copy kept on the computer reads fine through every API
+  even when the server no longer has it. The add-on can't tell in advance, and
+  Thunderbird shows an empty window until it has checked that folder again.
+
 ## New mail
 
 - **`messages.onNewMailReceived` only reports emails Thunderbird flags as

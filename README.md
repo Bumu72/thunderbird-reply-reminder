@@ -46,7 +46,9 @@ without sending, the reminder is dropped.
 
 Click **Reminders** in the main window to see your reminders: what's due, and
 what's still waiting for a reply. Click one to open your email; click × to
-remove it (with Undo).
+remove it (with Undo). If you've just moved the email, for example on your
+phone, Thunderbird may not be able to load it until it has checked your
+folders again: the list then says so. Click Get Messages and try again.
 
 ## When someone replies, or nobody does
 

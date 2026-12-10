@@ -4,9 +4,12 @@ bounce makes the reminder due right away; reminders become due on time, with
 the "No reply" tag (also on the IMAP server), the count on the Reminders
 button and the Reminders popup; a reply read on another device first is found
 by the last search; a reply after a reminder became due takes it all back.
+Opening an email from the Reminders popup opens your copy in Sent, never an
+empty window for a copy Thunderbird can't load.
 
 Test mode is on, so "days" are minutes. Thunderbird checks all folders for new
-mail (mail.check_all_imap_folders_for_new), as the user has set it up.
+mail (mail.check_all_imap_folders_for_new) and opens emails in a window, as
+the user has set it up.
 """
 import email.utils
 import os
@@ -15,7 +18,7 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(__file__))
-from harness import Session, append, check, imap_flags, message_ids, rpc, summary, wait_until  # noqa: E402
+from harness import Session, append, check, imap, imap_flags, message_ids, rpc, summary, wait_until  # noqa: E402
 from paths import work_dir  # noqa: E402
 
 WORK = work_dir("replies")
@@ -75,8 +78,55 @@ def bounce(message_id, subject, who="anna.weber@example.com"):
     )
 
 
+# The message windows open: which copy each shows, and whether it has loaded.
+# A window can hold a copy Thunderbird has since dropped.
+MESSAGE_WINDOWS = """
+  const read = get => { try { return get() ?? ""; } catch (e) { return "(dropped)"; } };
+  return [...Services.wm.getEnumerator("mail:messageWindow")].map(win => {
+    const about = win.messageBrowser?.contentWindow;
+    return {
+      subject: read(() => about.gMessage.mime2DecodedSubject),
+      folder: read(() => about.gMessage.folder.URI),
+      loaded: !!about?.msgLoaded,
+    };
+  });
+"""
+CLOSE_MESSAGE_WINDOWS = """
+  for (const win of [...Services.wm.getEnumerator("mail:messageWindow")]) win.close();
+  return true;
+"""
+# From now on, sent emails are kept on the mail server only, not on the computer too.
+SERVER_ONLY = """
+  const server = MailServices.accounts.getIncomingServer("server3");
+  for (const folder of server.rootFolder.descendants) folder.clearFlag(Ci.nsMsgFolderFlags.Offline);
+  server.offlineDownload = false;
+  return true;
+"""
+
+
+def raw_copy(folder, message_id):
+    m = imap()
+    m.select(folder, readonly=True)
+    _, ids = m.search(None, "HEADER", "Message-ID", f"<{message_id}>")
+    _, data = m.fetch(ids[0].split()[0], "(RFC822)")
+    m.logout()
+    return data[0][1]
+
+
+def move_on_server(message_id, source, target):
+    """What another device does when you move an email: Thunderbird isn't told."""
+    m = imap()
+    m.select(source)
+    _, ids = m.search(None, "HEADER", "Message-ID", f"<{message_id}>")
+    for num in ids[0].split():
+        m.copy(num, target)
+        m.store(num, "+FLAGS", "\\Deleted")
+    m.expunge()
+    m.logout()
+
+
 def main():
-    s = Session(WORK, prefs={"mail.check_all_imap_folders_for_new": True})
+    s = Session(WORK, prefs={"mail.check_all_imap_folders_for_new": True, "mail.openMessageBehavior": 0})
     try:
         identities = wait_until(lambda: rpc("identities"), 60, 1)
         check("Thunderbird runs with the add-on and the test account", any(i["email"] == "user@example.com" for i in identities), identities)
@@ -188,6 +238,44 @@ def main():
         log = open(os.path.join(WORK, "tb.log"), errors="replace").read()
         problems = [line for line in log.splitlines() if "Reply Reminder" in line and ("Error" in line or "could not" in line)]
         check("no errors from the add-on in Thunderbird's log", not problems, problems[:5])
+
+        print("Opening an email from the Reminders popup, in a window")
+
+        def windows():
+            return s.m.js(MESSAGE_WINDOWS)
+
+        def loaded_window():
+            return wait_until(lambda: [w for w in windows() if w["loaded"]] or None, 20, 0.5) or windows()
+
+        # You sent it to yourself too: Thunderbird itself would open the first
+        # copy it comes across, the one in the Inbox.
+        append("INBOX", raw_copy("Sent", bounced["messageId"]))
+        s.get_new_mail()
+        wait_until(lambda: len(rpc("copies", bounced["messageId"])) == 2, 60, 1)
+        answer = rpc("handle", "open", {"id": bounced["id"]})
+        shown = loaded_window()
+        check(f"it opens in a window, loaded, from Sent ({shown})",
+              answer.get("ok") and len(shown) == 1 and shown[0]["loaded"] and shown[0]["folder"].endswith("/Sent")
+              and shown[0]["subject"] == "Reply test: bounce", (answer, shown))
+        s.m.js(CLOSE_MESSAGE_WINDOWS)
+
+        # Moved out of Sent on another device, and Thunderbird hasn't checked
+        # Sent since: it still lists it there, but can't load it.
+        s.m.js(SERVER_ONLY)
+        moved = send("Reply test: moved on the phone", LATER)
+        wait_until(lambda: any(c["folder"].endswith("/Sent") for c in rpc("copies", moved["messageId"])), 60, 1)
+        move_on_server(moved["messageId"], "Sent", "Clients")
+        answer = rpc("handle", "open", {"id": moved["id"]})
+        time.sleep(2)
+        check(f"an email Thunderbird can't load isn't opened as an empty window ({answer})", not answer.get("ok") and not windows(), (answer, windows()))
+        check("…the popup says Thunderbird can't load it right now", answer.get("reason") == "unreadable", answer)
+        s.get_new_mail()
+        wait_until(lambda: [c["folder"] for c in rpc("copies", moved["messageId"])] == ["/Clients"], 60, 1)
+        answer = rpc("handle", "open", {"id": moved["id"]})
+        shown = loaded_window()
+        check(f"after Get Messages it opens from its new folder ({shown})",
+              answer.get("ok") and len(shown) == 1 and shown[0]["loaded"] and shown[0]["folder"].endswith("/Clients"), (answer, shown))
+        s.m.js(CLOSE_MESSAGE_WINDOWS)
     finally:
         s.close()
     return summary()

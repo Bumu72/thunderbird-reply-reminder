@@ -21,6 +21,8 @@ const CLIENTS = { id: "account1://Clients", name: "Clients", path: "/Clients", s
 const ARCHIVE = { id: "account1://Archive", name: "Archive", path: "/Archive", specialUse: ["archives"] };
 const JUNK = { id: "account1://Junk", name: "Junk", path: "/Junk", specialUse: ["junk"] };
 const OUTBOX = { id: "local://Outbox", name: "Outbox", path: "/Outbox", specialUse: ["outbox"] };
+const TRASH = { id: "account1://Trash", name: "Trash", path: "/Trash", specialUse: ["trash"] };
+const DRAFTS = { id: "account1://Drafts", name: "Drafts", path: "/Drafts", specialUse: ["drafts"] };
 
 const SUBJECT = "Offer for the spring catalogue";
 const ANNA = "Anna Weber <anna.weber@example.com>";
@@ -41,7 +43,7 @@ function sentCopy(messageId, { subject = SUBJECT, folder = SENT, to = [ANNA], cc
     ccList: cc,
     bccList: [],
     tags: [],
-    headers: {},
+    headers: { from: ["Me <me@example.com>"], subject: [subject], "message-id": [`<${messageId}>`] },
   };
 }
 
@@ -418,7 +420,8 @@ function dsn(messageId, action = "failed", who = "anna.weber@example.com") {
       note?.message === `“${SUBJECT}”\nSent Wed 9 Dec to anna.weber@example.com.\nClick to see your reminders.`
     );
     await bg.messenger.notifications.onClicked.fire("due");
-    check("without the Reminders button, clicking opens the email", bg.opened[0]?.headerMessageId === "abc123@example.com");
+    const copy = bg.store.messages.find(m => m.headerMessageId === "abc123@example.com");
+    check("without the Reminders button, clicking opens the email", bg.opened[0]?.messageId === copy.id);
   }
 
   {
@@ -505,6 +508,86 @@ function dsn(messageId, action = "failed", who = "anna.weber@example.com") {
     await bg.send({ type: "restore", reminder: due });
     check("Undo puts the tag back", copy.tags.join() === "rr_noreply");
     check("…and the count", bg.badge.text === "1");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Opening the email: the right copy, never one Thunderbird can't load
+  {
+    const bg = loadBackground({ now: WED_10 });
+    const reminder = await sendWithReminder(bg);
+    const sent = bg.store.messages.find(m => m.headerMessageId === "abc123@example.com");
+    // You sent it to yourself too: a copy in the Inbox, which Thunderbird
+    // would come across first.
+    const mine = bg.store.add(sentCopy("abc123@example.com", { folder: INBOX }));
+    bg.store.messages.unshift(bg.store.messages.pop());
+    let answer = await bg.send({ type: "open", id: reminder.id });
+    check(`opens the copy in Sent, not the one in the Inbox (${JSON.stringify(bg.opened[0])})`, answer.ok && bg.opened[0]?.messageId === sent.id);
+
+    // Another device moved it from Sent to Clients. Thunderbird has seen it
+    // in Clients, but still lists it in Sent, where the server no longer has
+    // it: reading it there comes back empty.
+    bg.store.remove(mine.id);
+    sent.headers = {};
+    const moved = bg.store.add(sentCopy("abc123@example.com", { folder: CLIENTS }));
+    answer = await bg.send({ type: "open", id: reminder.id });
+    check(`skips the copy Thunderbird can't load, opens the one in Clients (${JSON.stringify(bg.opened[1])})`,
+      answer.ok && bg.opened[1]?.messageId === moved.id);
+
+    // Only copies Thunderbird can't load: it says so, rather than opening an
+    // empty window.
+    moved.headers = {};
+    const before = bg.opened.length;
+    answer = await bg.send({ type: "open", id: reminder.id });
+    check(`only copies it can't load: nothing opened, and says why (${JSON.stringify(answer)})`,
+      !answer.ok && answer.reason === "unreadable" && bg.opened.length === before);
+  }
+  {
+    const bg = loadBackground({ now: WED_10 });
+    const reminder = await sendWithReminder(bg);
+    const sent = bg.store.messages.find(m => m.headerMessageId === "abc123@example.com");
+    bg.store.remove(sent.id);
+    const trashed = bg.store.add(sentCopy("abc123@example.com", { folder: TRASH }));
+    const draft = bg.store.add(sentCopy("abc123@example.com", { folder: DRAFTS }));
+    const kept = bg.store.add(sentCopy("abc123@example.com", { folder: ARCHIVE }));
+    let answer = await bg.send({ type: "open", id: reminder.id });
+    check(`moved to the archive: opens that copy, not the ones in Drafts or Trash (${JSON.stringify(bg.opened[0])})`,
+      answer.ok && bg.opened[0]?.messageId === kept.id);
+    bg.store.remove(kept.id);
+    bg.store.remove(draft.id);
+    answer = await bg.send({ type: "open", id: reminder.id });
+    check("only in the Trash: opens it there", answer.ok && bg.opened[1]?.messageId === trashed.id);
+    bg.store.remove(trashed.id);
+    answer = await bg.send({ type: "open", id: reminder.id });
+    check("not found anywhere: lets Thunderbird look for it by its Message-ID", bg.opened[2]?.headerMessageId === "abc123@example.com");
+  }
+  {
+    // Thunderbird answers once the email has loaded, and here never does.
+    const bg = loadBackground({ now: WED_10, displayHangs: true });
+    const reminder = await sendWithReminder(bg);
+    const answer = await bg.send({ type: "open", id: reminder.id });
+    check("the popup doesn't wait forever for the email to load", answer.ok && bg.opened.length === 1);
+  }
+  {
+    // The copy in Sent is also kept on the computer, so it reads fine. Only
+    // while loading it does Thunderbird find out that the server no longer
+    // has it there: it drops it from Sent and never finishes loading.
+    let sent = null;
+    const bg = loadBackground({
+      now: WED_10,
+      displayHangs: true,
+      onDisplay: props => sent && props.messageId === sent.id && bg.store.remove(sent.id),
+    });
+    const reminder = await sendWithReminder(bg);
+    sent = bg.store.messages.find(m => m.headerMessageId === "abc123@example.com");
+    const moved = bg.store.add(sentCopy("abc123@example.com", { folder: CLIENTS }));
+    let answer = await bg.send({ type: "open", id: reminder.id });
+    check(`it then opens the copy it knows elsewhere (${JSON.stringify(bg.opened)})`,
+      answer.ok && bg.opened.length === 2 && bg.opened[0].messageId === sent.id && bg.opened[1].messageId === moved.id);
+
+    // No other copy known yet: it says so.
+    sent = moved;
+    answer = await bg.send({ type: "open", id: reminder.id });
+    check(`…or says it can't load it yet (${JSON.stringify(answer)})`, !answer.ok && answer.reason === "unreadable" && bg.opened.length === 3);
   }
 
   console.log(`all ${n} checks passed`);

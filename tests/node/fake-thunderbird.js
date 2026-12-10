@@ -194,6 +194,10 @@ function loadBackground({
   identities = [{ id: "id1", accountId: "account1", email: "me@example.com", name: "Me" }],
   tags = [],
   popupOpens = true,
+  // Thunderbird never says the email has loaded (it can't load it).
+  displayHangs = false,
+  // Called with each messageDisplay.open, as Thunderbird starts loading.
+  onDisplay = () => {},
 } = {}) {
   const labels = {};
   const titles = {};
@@ -210,6 +214,10 @@ function loadBackground({
     identities: { list: async () => structuredClone(identities) },
     messages: {
       onNewMailReceived: event(),
+      get: async id => {
+        const { headers, raw, ...message } = store.get(id);
+        return structuredClone(message);
+      },
       getHeaders: async id => structuredClone(store.get(id).headers || {}),
       getRaw: async (id, options) => {
         if (options?.data_format !== "BinaryString") {
@@ -292,9 +300,10 @@ function loadBackground({
     },
     messengerUtilities: { parseMailboxString: async text => parseMailboxString(text) },
     messageDisplay: {
-      open: async props => {
+      open: props => {
         opened.push(props);
-        return { id: 99 };
+        onDisplay(props);
+        return displayHangs ? new Promise(() => {}) : Promise.resolve({ id: 99 });
       },
     },
   };

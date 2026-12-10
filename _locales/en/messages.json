@@ -245,6 +245,10 @@
     "message": "Couldn't find this email in your folders.",
     "description": "Shown when the email of a reminder can't be opened."
   },
+  "openUnreadable": {
+    "message": "Thunderbird can't load this email right now. If it was moved, for example on your phone, click Get Messages and try again.",
+    "description": "Shown when Thunderbird still lists the email in a folder, but the mail server no longer has it there."
+  },
   "removedToast": {
     "message": "Reminder removed.",
     "description": "Shown after removing a reminder, next to Undo."

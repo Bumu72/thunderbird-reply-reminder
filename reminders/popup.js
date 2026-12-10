@@ -128,7 +128,7 @@ async function openEmail(reminder) {
   if (response?.ok) {
     window.close();
   } else {
-    showStatus(t("openFailed"));
+    showStatus(t(response?.reason === "unreadable" ? "openUnreadable" : "openFailed"));
   }
 }
 

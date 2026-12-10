@@ -72,6 +72,10 @@ emails into the test server's folders the way a mail server would. It checks:
 - the Reminders popup: what's due, the bounce, "auto-reply ignored"
 - a reply after a reminder became due removes it, its tag and its count
 - a new email from a recipient is noted as "wrote to you separately"
+- opening an email from the Reminders popup, in a window as on a Mac: the
+  copy in Sent rather than one you also sent to yourself; for an email moved
+  on another device, a message instead of an empty window, and after Get
+  Messages the copy in its new folder
 
 The installed copy of the add-on has a test channel added (`rpc.js`, with two
 extra permissions), so the test can call the add-on's code and read what it
@@ -107,7 +111,7 @@ Each run keeps Thunderbird's profile and log in `TEST_HOME/runs/compose/` and
 | `setup.sh` | Installs Thunderbird 153 ESR and the test mail server (Linux, root). |
 | `run-all.sh` | Runs everything, or with `--quick` only the Node tests. |
 | `thunderbird/test_compose.py` | Step 1 in a real Thunderbird: the Remind popup, sending, a failed send, the Reminders popup, the bells on light and dark themes. |
-| `thunderbird/test_replies.py` | Step 2 in a real Thunderbird: replies in any folder, out-of-office replies, bounces, due reminders, tags, the count. |
+| `thunderbird/test_replies.py` | Step 2 in a real Thunderbird: replies in any folder, out-of-office replies, bounces, due reminders, tags, the count, opening emails in a window. |
 | `thunderbird/harness.py` | Starts Thunderbird and the test servers; checks, waits, IMAP helpers. |
 | `thunderbird/rpc.js` | The test channel added to the installed copy of the add-on. |
 | `thunderbird/mn.py` | A small Marionette client. |

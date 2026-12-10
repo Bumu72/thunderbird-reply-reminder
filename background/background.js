@@ -557,6 +557,114 @@ async function syncTags(reminder, settings) {
 }
 
 // ---------------------------------------------------------------------------
+// Opening the email
+
+// A copy in these folders is opened only if there's no other.
+const LAST_RESORT_FOLDERS = ["drafts", "templates", "outbox", "junk", "trash"];
+// How long Thunderbird may take to read a copy's headers.
+const READ_WAIT_MS = 15 * 1000;
+// Thunderbird answers an open once the email has loaded, which can take a
+// while on a slow connection: the popup doesn't wait longer than this.
+const OPEN_WAIT_MS = 5 * 1000;
+
+/**
+ * Whether Thunderbird can read this copy: "yes"; "no" for a copy it still
+ * lists although the mail server no longer has it (another device or a
+ * server rule moved it, and Thunderbird hasn't checked that folder since),
+ * which would open as an empty window; "unknown" if it doesn't say in time.
+ */
+async function readable(copy) {
+  let timer;
+  const late = new Promise(resolve => (timer = setTimeout(resolve, READ_WAIT_MS, "late")));
+  try {
+    const headers = await Promise.race([messenger.messages.getHeaders(copy.id), late]);
+    if (headers === "late") {
+      return "unknown";
+    }
+    return headers && Object.keys(headers).length ? "yes" : "no";
+  } catch (e) {
+    return "no";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The copy of the email to open: the one in the folder it was saved to, else
+ * one elsewhere, with copies in Drafts, Trash and the like last. Thunderbird
+ * itself would open the first copy it comes across, whichever it is, even one
+ * it can't load. `found` says whether there were copies at all.
+ */
+async function copyToOpen(reminder) {
+  const rank = copy => {
+    if (copy.folder?.id === reminder.copyFolderId) {
+      return 0;
+    }
+    return (copy.folder?.specialUse || []).some(use => LAST_RESORT_FOLDERS.includes(use)) ? 2 : 1;
+  };
+  const verdicts = new Map();
+  let unsure = null;
+  const pick = async copies => {
+    for (const copy of [...copies].sort((a, b) => rank(a) - rank(b))) {
+      if (!verdicts.has(copy.id)) {
+        verdicts.set(copy.id, await readable(copy));
+      }
+      if (verdicts.get(copy.id) === "yes") {
+        return copy;
+      }
+      if (verdicts.get(copy.id) === "unknown") {
+        unsure ??= copy;
+      }
+    }
+    return null;
+  };
+  if (reminder.copyFolderId) {
+    const there = await search({ headerMessageId: reminder.messageId, folderId: reminder.copyFolderId }, 10).catch(() => []);
+    const copy = await pick(there);
+    if (copy) {
+      return { copy, found: true };
+    }
+  }
+  const everywhere = await search({ headerMessageId: reminder.messageId }, 10).catch(() => []);
+  const copy = (await pick(everywhere)) || unsure;
+  return { copy, found: verdicts.size > 0 };
+}
+
+/**
+ * Opens a reminder's email, in a tab or a window as Thunderbird is set to.
+ * Returns "opened"; "unreadable" if Thunderbird lists the email but can't
+ * load it until it has checked its folders again; or "missing".
+ */
+async function openEmail(reminder) {
+  for (const retry of [false, true]) {
+    const { copy, found } = await copyToOpen(reminder);
+    if (!copy && (found || retry)) {
+      return "unreadable";
+    }
+    // Without a copy of its own to go by, the add-on lets Thunderbird look.
+    const opened = messenger.messageDisplay.open(copy ? { messageId: copy.id } : { headerMessageId: reminder.messageId }).then(
+      () => "opened",
+      e => {
+        console.warn("Reply Reminder: could not open the email", e);
+        return "missing";
+      }
+    );
+    const result = await Promise.race([opened, new Promise(resolve => setTimeout(resolve, OPEN_WAIT_MS, "slow"))]);
+    if (result !== "slow") {
+      return result;
+    }
+    // Not loaded yet. If that's because Thunderbird has just found out the
+    // mail server no longer has this copy, it has dropped the copy by now:
+    // then try another one. Otherwise it's just slow.
+    const dropped = copy && (await messenger.messages.get(copy.id).then(m => !m, () => true));
+    if (!dropped) {
+      return "opened";
+    }
+  }
+  return "unreadable";
+}
+
+// ---------------------------------------------------------------------------
 // The count on the Reminders button, the next alarm, the notification
 
 const NEXT_ALARM = "next-due";
@@ -649,7 +757,7 @@ async function openFromNotification(id) {
   const { notified } = await messenger.storage.session.get("notified");
   const reminder = notified?.length ? await ReminderStore.get(notified[0]) : null;
   if (reminder) {
-    await messenger.messageDisplay.open({ headerMessageId: reminder.messageId }).catch(() => {});
+    await openEmail(reminder);
   }
 }
 
@@ -767,15 +875,8 @@ const HANDLERS = {
 
   async open({ id }) {
     const reminder = await ReminderStore.get(id);
-    if (!reminder) {
-      return { ok: false };
-    }
-    try {
-      await messenger.messageDisplay.open({ headerMessageId: reminder.messageId });
-      return { ok: true };
-    } catch (e) {
-      return { ok: false };
-    }
+    const result = reminder ? await openEmail(reminder) : "missing";
+    return { ok: result === "opened", reason: result };
   },
 
   remove({ id }) {
