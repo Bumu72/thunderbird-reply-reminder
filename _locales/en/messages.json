@@ -365,7 +365,7 @@
   },
   "undo": {
     "message": "Undo",
-    "description": "Brings back the reminder you just removed."
+    "description": "Brings back the reminders as they were before you snoozed, finished or removed them."
   },
 
   "remindersTitleDue": {
@@ -486,5 +486,226 @@
   "notifyClick": {
     "message": "Click to see your reminders.",
     "description": "Last line of the notification."
+  },
+  "actOpen": {
+    "message": "Open",
+    "description": "Button on a due reminder in the Reminders popup: opens your email."
+  },
+  "actSnooze": {
+    "message": "Snooze",
+    "description": "Button on a due reminder, and in the full list: opens the Snooze choices."
+  },
+  "actDone": {
+    "message": "Done",
+    "description": "Button on a due reminder, and in the full list: ends the reminder and keeps it in the history."
+  },
+  "snoozeUntil": {
+    "message": "Snooze until",
+    "description": "Accessible name of the Snooze choices."
+  },
+  "snoozeSubmit": {
+    "message": "Snooze",
+    "description": "Button under Pick date & time in the Snooze choices."
+  },
+  "snoozeHint": {
+    "message": "Reminds you again $WHEN$ if nobody has replied.",
+    "description": "Under Pick date & time in the Snooze choices.",
+    "placeholders": {
+      "when": { "content": "$1", "example": "Thu 17 Dec, 09:00" }
+    }
+  },
+  "snoozedUntil": {
+    "message": "Snoozed until $WHEN$.",
+    "description": "Shown after snoozing one reminder, next to Undo.",
+    "placeholders": {
+      "when": { "content": "$1", "example": "Fri 11 Dec, 09:00" }
+    }
+  },
+  "snoozedMany": {
+    "message": "$COUNT$ reminders snoozed until $WHEN$.",
+    "description": "Shown after snoozing several reminders, next to Undo.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" },
+      "when": { "content": "$2", "example": "Fri 11 Dec, 09:00" }
+    }
+  },
+  "doneToast": {
+    "message": "“$SUBJECT$” marked as done.",
+    "description": "Shown after marking one reminder as done, next to Undo.",
+    "placeholders": {
+      "subject": { "content": "$1", "example": "Photos for the brochure" }
+    }
+  },
+  "doneMany": {
+    "message": "$COUNT$ reminders marked as done.",
+    "description": "Shown after marking several reminders as done, next to Undo.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "removedMany": {
+    "message": "$COUNT$ reminders removed.",
+    "description": "Shown after removing several reminders, next to Undo.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "actionFailed": {
+    "message": "Couldn't change the reminder. Please try again.",
+    "description": "Shown when Snooze, Done or Remove didn't work."
+  },
+  "showAll": {
+    "message": "Show all reminders",
+    "description": "Link at the bottom of the Reminders popup: opens the full list in a tab."
+  },
+  "listTitle": {
+    "message": "Reminders",
+    "description": "Title of the tab with the full list."
+  },
+  "listHeading": {
+    "message": "All reminders",
+    "description": "Heading of the full list."
+  },
+  "listSearchLabel": {
+    "message": "Search reminders",
+    "description": "Accessible name of the search field in the full list."
+  },
+  "listSearchPlaceholder": {
+    "message": "Search subject, recipient or note",
+    "description": "Placeholder of the search field in the full list."
+  },
+  "listShow": {
+    "message": "Show",
+    "description": "Accessible name of the All, Due, Waiting and History buttons."
+  },
+  "filterAll": {
+    "message": "All",
+    "description": "Shows every reminder in the full list."
+  },
+  "filterDue": {
+    "message": "Due",
+    "description": "Shows due reminders in the full list."
+  },
+  "filterWaiting": {
+    "message": "Waiting",
+    "description": "Shows reminders still waiting for a reply."
+  },
+  "filterHistory": {
+    "message": "History",
+    "description": "Shows replied and done reminders."
+  },
+  "selectedCount": {
+    "message": "$COUNT$ selected",
+    "description": "How many reminders are selected in the full list.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" }
+    }
+  },
+  "actRemove": {
+    "message": "Remove",
+    "description": "Button in the full list: deletes the selected reminders. The emails stay."
+  },
+  "actRemoveHint": {
+    "message": "Removes the reminders, not the emails.",
+    "description": "Tooltip of the Remove button in the full list."
+  },
+  "clearSelection": {
+    "message": "Clear selection",
+    "description": "Button in the full list: unselects all reminders."
+  },
+  "onlyActive": {
+    "message": "Snooze and Done are for reminders that are due or waiting.",
+    "description": "Tooltip of Snooze and Done when only history is selected."
+  },
+  "selectAll": {
+    "message": "Select all",
+    "description": "Checkbox in the full list's header."
+  },
+  "selectOne": {
+    "message": "Select “$SUBJECT$”",
+    "description": "Accessible name of a reminder's checkbox in the full list.",
+    "placeholders": {
+      "subject": { "content": "$1", "example": "Photos for the brochure" }
+    }
+  },
+  "colEmail": {
+    "message": "Email",
+    "description": "Column of the full list."
+  },
+  "colSent": {
+    "message": "Sent",
+    "description": "Column of the full list: when the email was sent."
+  },
+  "colRemind": {
+    "message": "Remind on",
+    "description": "Column of the full list: when the reminder is or was due."
+  },
+  "colStatus": {
+    "message": "Status",
+    "description": "Column of the full list."
+  },
+  "colNote": {
+    "message": "Note",
+    "description": "Column of the full list: your note."
+  },
+  "statusDue": {
+    "message": "Due",
+    "description": "Status of a reminder in the full list."
+  },
+  "statusWaiting": {
+    "message": "Waiting",
+    "description": "Status of a reminder in the full list."
+  },
+  "statusReplied": {
+    "message": "Replied",
+    "description": "Status of a reminder in the full list."
+  },
+  "statusDone": {
+    "message": "Done",
+    "description": "Status of a reminder in the full list."
+  },
+  "statusBounced": {
+    "message": "couldn't be delivered",
+    "description": "Under Due in the full list, when a delivery report said so."
+  },
+  "statusSeparately": {
+    "message": "$WHO$ wrote separately",
+    "description": "Under Waiting in the full list.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu" }
+    }
+  },
+  "statusRepliedBy": {
+    "message": "Reply from $WHO$",
+    "description": "Tooltip of the date under Replied in the full list.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu <elena.popescu@example.com>" }
+    }
+  },
+  "listNoMatch": {
+    "message": "No reminders match.",
+    "description": "Shown in the full list when the search or filter finds nothing."
+  },
+  "showMore": {
+    "message": "Show $COUNT$ more",
+    "description": "Button at the bottom of the full list.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "100" }
+    }
+  },
+  "historyKeepDays": {
+    "message": "History keeps replied and done reminders for $COUNT$ days.",
+    "description": "Bottom line of the full list.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "30" }
+    }
+  },
+  "historyKeepYear": {
+    "message": "History keeps replied and done reminders for 1 year.",
+    "description": "Bottom line of the full list."
+  },
+  "historyKeepForever": {
+    "message": "History keeps replied and done reminders.",
+    "description": "Bottom line of the full list, when they're kept forever."
   }
 }

@@ -281,7 +281,7 @@ function workRound(reminders, settings, mine) {
 async function markReplied(reminder, from, at, round) {
   const reply = await ReminderStore.update(
     reminder.id,
-    { status: "replied", repliedAt: at, replyFrom: { name: from.name || "", email: from.email } },
+    { status: "replied", repliedAt: at, replyFrom: { name: from.name || "", email: from.email }, endedAt: Date.now() },
     ReminderStore.isActive
   );
   round.record(reply);
@@ -819,12 +819,21 @@ async function changed(reminders, round = null) {
     await refreshDisplayButtons(active);
   }
   await notify((round?.newlyDue ?? []).filter(r => latest.get(r.id)?.status === "due"), settings);
+  tellPages();
 }
 
-/** The regular check: due reminders, and tags that couldn't be set yet. */
+/** Tells the add-on's open pages, such as the full list, that reminders changed. */
+function tellPages() {
+  messenger.runtime.sendMessage({ type: "changed" }).catch(() => {
+    // No page is open.
+  });
+}
+
+/** The regular check: due reminders, tags that couldn't be set yet, the history. */
 async function regularCheck() {
   await processDue();
   const settings = await loadSettings();
+  await cleanHistory(settings);
   if (settings.tagWaiting) {
     const untagged = (await ReminderStore.active()).filter(r => r.status === "waiting" && !r.tagged).slice(0, 5);
     if (untagged.length) {
@@ -1065,6 +1074,83 @@ messenger.menus.onClicked.addListener((info, tab) => {
 messenger.runtime.onInstalled.addListener(() => createMenu().catch(e => console.error("Reply Reminder: could not add the right-click item", e)));
 
 // ---------------------------------------------------------------------------
+// Snooze, Done, the history and the full list
+
+const DAY = 24 * 60 * MINUTE;
+const LIST_PAGE = "reminders/list.html";
+// The most reminders one request changes.
+const MAX_ACTION_IDS = 5000;
+const STATUSES = ["waiting", "due", "replied", "done"];
+
+const stringIds = ids => (Array.isArray(ids) ? [...new Set(ids.filter(id => typeof id === "string"))].slice(0, MAX_ACTION_IDS) : []);
+
+/** When a reminder joined the history (replied or done). */
+const endedAt = reminder =>
+  reminder.endedAt ?? reminder.doneAt ?? reminder.repliedAt ?? reminder.dueSince ?? reminder.dueAt ?? reminder.createdAt ?? 0;
+
+/**
+ * Deletes replied and done reminders the history no longer keeps, at most
+ * once a day. Returns how many.
+ */
+async function cleanHistory(settings, now = Date.now()) {
+  if (!settings.historyDays) {
+    return 0;
+  }
+  const { historyCleanedAt } = await messenger.storage.local.get("historyCleanedAt");
+  if (historyCleanedAt && historyCleanedAt <= now && now - historyCleanedAt < DAY) {
+    return 0;
+  }
+  const cutoff = now - settings.historyDays * DAY;
+  const old = (await ReminderStore.all()).filter(r => !ReminderStore.isActive(r) && endedAt(r) < cutoff).map(r => r.id);
+  await ReminderStore.removeMany(old);
+  await messenger.storage.local.set({ historyCleanedAt: now });
+  if (old.length) {
+    tellPages();
+  }
+  return old.length;
+}
+
+/**
+ * Changes active reminders one by one; `changes(reminder)` says how.
+ * Returns them as they were and as they are now.
+ */
+async function changeActive(ids, changes) {
+  const before = [];
+  const after = [];
+  for (const id of ids) {
+    const current = await ReminderStore.get(id);
+    if (!ReminderStore.isActive(current)) {
+      continue;
+    }
+    const updated = await ReminderStore.update(id, changes(current), ReminderStore.isActive);
+    if (updated) {
+      before.push(current);
+      after.push(updated);
+    }
+  }
+  if (after.length) {
+    await changed(after);
+  }
+  return { before, after };
+}
+
+/** The full list, in a tab of the main window: the one already open, or a new one. */
+async function openList() {
+  const { listTab } = await messenger.storage.session.get("listTab");
+  if (Number.isInteger(listTab)) {
+    try {
+      const tab = await messenger.tabs.update(listTab, { active: true });
+      await messenger.windows.update(tab.windowId, { focused: true });
+      return;
+    } catch (e) {
+      // It has been closed.
+    }
+  }
+  const tab = await messenger.tabs.create({ url: messenger.runtime.getURL(LIST_PAGE) });
+  await messenger.storage.session.set({ listTab: tab.id });
+}
+
+// ---------------------------------------------------------------------------
 // Requests from the popups
 
 const HANDLERS = {
@@ -1127,15 +1213,62 @@ const HANDLERS = {
     return { ok: result === "opened", reason: result };
   },
 
-  remove({ id }) {
+  // Remove: gone for good, history included. `before` is for Undo.
+  remove({ id, ids }) {
+    const wanted = stringIds(ids ?? [id]);
     return job(async () => {
-      const reminder = await ReminderStore.get(id);
-      if (reminder) {
-        await ReminderStore.remove(id);
-        await changed([{ ...reminder, status: "removed" }]);
-      }
-      return { ok: true };
+      const before = (await Promise.all(wanted.map(one => ReminderStore.get(one)))).filter(Boolean);
+      await ReminderStore.removeMany(before.map(r => r.id));
+      // Replied and done ones had their tags taken off already.
+      await changed(before.filter(ReminderStore.isActive).map(r => ({ ...r, status: "removed" })));
+      return { ok: true, count: before.length, before };
     });
+  },
+
+  // Every reminder, history included, for the full list.
+  async listAll() {
+    const now = Date.now();
+    if ((await ReminderStore.active()).some(r => r.status === "waiting" && r.dueAt <= now)) {
+      await job(processDue);
+    }
+    const settings = await loadSettings();
+    return { reminders: await ReminderStore.all(), settings };
+  },
+
+  // Snooze: due or waiting reminders wait again, until the time chosen.
+  snooze({ ids, choice }) {
+    const wanted = stringIds(ids);
+    if (!wanted.length || !T.isChoice(choice)) {
+      return { ok: false };
+    }
+    if ("at" in choice && !T.isFarEnoughAhead(new Date(choice.at))) {
+      return { ok: false, past: true };
+    }
+    return job(async () => {
+      const settings = await loadSettings();
+      const now = Date.now();
+      const dueAt = T.dueFor(choice, new Date(now), settings).getTime();
+      const { before, after } = await changeActive(wanted, () => ({ status: "waiting", dueAt, dueSince: null, reason: null, snoozedAt: now }));
+      return { ok: after.length > 0, count: after.length, dueAt, before };
+    });
+  },
+
+  // Done: the reminder ends, and stays in the history.
+  done({ ids }) {
+    const wanted = stringIds(ids);
+    if (!wanted.length) {
+      return { ok: false };
+    }
+    return job(async () => {
+      const now = Date.now();
+      const { before, after } = await changeActive(wanted, () => ({ status: "done", doneAt: now, endedAt: now }));
+      return { ok: after.length > 0, count: after.length, before };
+    });
+  },
+
+  async openList() {
+    await openList();
+    return { ok: true };
   },
 
   // The Remind popup for emails you sent opens: the email above which it was
@@ -1284,14 +1417,27 @@ const HANDLERS = {
   },
 
   // Undo in the Reminders popup: the reminder as it was before it was removed.
-  restore({ reminder }) {
-    if (typeof reminder?.id !== "string" || typeof reminder.messageId !== "string" || !ReminderStore.isActive(reminder)) {
+  // Undo: reminders as they were before Snooze, Done or Remove. One that got
+  // a reply in the meantime keeps it.
+  restore({ reminder, reminders }) {
+    const list = (Array.isArray(reminders) ? reminders : [reminder])
+      .filter(r => typeof r?.id === "string" && typeof r.messageId === "string" && STATUSES.includes(r.status))
+      .slice(0, MAX_ACTION_IDS);
+    if (!list.length) {
       return { ok: false };
     }
     return job(async () => {
-      await ReminderStore.add(reminder);
-      await changed([reminder]);
-      return { ok: true };
+      const restored = [];
+      for (const r of list) {
+        const current = await ReminderStore.get(r.id);
+        if (current?.status === "replied" && r.status !== "replied") {
+          continue;
+        }
+        await ReminderStore.add(r);
+        restored.push(r);
+      }
+      await changed(restored.filter(ReminderStore.isActive));
+      return { ok: restored.length > 0, count: restored.length };
     });
   },
 };

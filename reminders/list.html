@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title data-i18n="listTitle">Reminders</title>
+    <link rel="icon" href="../icons/addon-32.png" />
+    <link rel="stylesheet" href="../shared/popup.css" />
+    <link rel="stylesheet" href="list.css" />
+    <script src="../shared/i18n.js" defer></script>
+    <script src="../shared/time.js" defer></script>
+    <script src="../shared/picker.js" defer></script>
+    <script src="../shared/snooze.js" defer></script>
+    <script src="list.js" defer></script>
+  </head>
+  <body class="page">
+    <main class="wrap">
+      <header class="page-head">
+        <h1 data-i18n="listHeading"></h1>
+      </header>
+
+      <div class="tools">
+        <input type="search" class="search" id="search" data-i18n-attrs="placeholder=listSearchPlaceholder,aria-label=listSearchLabel" />
+        <div class="chips" role="group" data-i18n-attrs="aria-label=listShow">
+          <button type="button" class="chip" data-filter="all" aria-pressed="true"><span data-i18n="filterAll"></span><span class="chip-count"></span></button>
+          <button type="button" class="chip" data-filter="due" aria-pressed="false"><span data-i18n="filterDue"></span><span class="chip-count"></span></button>
+          <button type="button" class="chip" data-filter="waiting" aria-pressed="false"><span data-i18n="filterWaiting"></span><span class="chip-count"></span></button>
+          <button type="button" class="chip" data-filter="history" aria-pressed="false"><span data-i18n="filterHistory"></span><span class="chip-count"></span></button>
+        </div>
+      </div>
+
+      <!-- Stays at the top while you scroll: what to do with the selection, Undo, messages. -->
+      <div class="bar">
+        <div class="bulk" id="bulk" hidden>
+          <span class="bulk-count" id="bulk-count"></span>
+          <div class="bulk-snooze">
+            <button type="button" class="secondary" id="bulk-snooze" aria-expanded="false" aria-controls="snooze-menu">
+              <span data-i18n="actSnooze"></span>
+              <svg class="caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" /></svg>
+            </button>
+            <div class="snooze snooze-pop" id="snooze-menu" role="group" data-i18n-attrs="aria-label=snoozeUntil" hidden></div>
+          </div>
+          <button type="button" class="secondary" id="bulk-done" data-i18n="actDone"></button>
+          <button type="button" class="secondary" id="bulk-remove" data-i18n="actRemove" data-i18n-attrs="title=actRemoveHint"></button>
+          <button type="button" class="link" id="bulk-clear" data-i18n="clearSelection"></button>
+        </div>
+        <div class="toast" id="toast" role="status" hidden>
+          <span id="toast-text"></span>
+          <button type="button" id="undo" data-i18n="undo"></button>
+        </div>
+        <p class="status" id="status" role="status" hidden></p>
+      </div>
+
+      <div class="table-wrap" id="table-wrap">
+        <table class="rt">
+          <thead>
+            <tr>
+              <th scope="col" class="col-check"><input type="checkbox" id="select-all" data-i18n-attrs="aria-label=selectAll" /></th>
+              <th scope="col" class="col-email" data-i18n="colEmail"></th>
+              <th scope="col" class="col-sent" data-i18n="colSent"></th>
+              <th scope="col" class="col-remind" data-i18n="colRemind"></th>
+              <th scope="col" class="col-status" data-i18n="colStatus"></th>
+              <th scope="col" class="col-note" data-i18n="colNote"></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="no-match" data-i18n="listNoMatch" hidden></p>
+      <p class="empty" id="no-reminders" data-i18n="noReminders" hidden></p>
+      <button type="button" class="secondary more" id="more" hidden></button>
+      <p class="foot" id="history-note"></p>
+    </main>
+
+    <!-- Moved into the Snooze menu, for Pick date & time. -->
+    <form class="picker" id="picker" hidden novalidate>
+      <div class="fields">
+        <div class="field">
+          <span class="field-label" id="date-label" data-i18n="pickDate"></span>
+          <button
+            type="button"
+            class="field-box"
+            id="date-button"
+            data-part="date-button"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="calendar"
+            aria-labelledby="date-label date-text"
+          >
+            <span class="field-value" id="date-text" data-part="date-text"></span>
+            <svg class="field-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="3" width="12" height="11" rx="1.5" />
+              <path d="M2 6.5h12M5 1.75v2.5M11 1.75v2.5" />
+            </svg>
+          </button>
+        </div>
+        <div class="field">
+          <label class="field-label" for="time-input" data-i18n="pickTime"></label>
+          <div class="field-box time-box" data-part="time-box">
+            <input
+              id="time-input"
+              data-part="time-input"
+              class="field-value"
+              type="text"
+              role="combobox"
+              aria-expanded="false"
+              aria-controls="time-list"
+              aria-autocomplete="none"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" class="field-toggle" data-part="time-toggle" tabindex="-1" data-i18n-attrs="aria-label=pickShowTimes">
+              <svg class="field-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="M8 4.75V8.25h2.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="calendar" id="calendar" data-part="calendar" role="dialog" data-i18n-attrs="aria-label=pickChooseDate" hidden>
+        <div class="cal-head">
+          <button type="button" class="cal-nav" data-part="cal-prev" data-i18n-attrs="aria-label=pickPrevMonth">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4L6 8l4 4" /></svg>
+          </button>
+          <span class="cal-title" id="cal-title" data-part="cal-title" aria-live="polite"></span>
+          <button type="button" class="cal-nav" data-part="cal-next" data-i18n-attrs="aria-label=pickNextMonth">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+          </button>
+        </div>
+        <table class="cal-grid" role="grid" aria-labelledby="cal-title">
+          <thead>
+            <tr data-part="cal-weekdays"></tr>
+          </thead>
+          <tbody data-part="cal-body"></tbody>
+        </table>
+      </div>
+
+      <ul class="time-list" id="time-list" data-part="time-list" role="listbox" data-i18n-attrs="aria-label=pickTimes" hidden></ul>
+
+      <p class="hint" id="pick-hint" aria-live="polite"></p>
+      <div class="actions">
+        <button type="submit" class="primary" id="pick-submit" data-i18n="snoozeSubmit"></button>
+      </div>
+    </form>
+
+    <template id="row-template">
+      <tr>
+        <td class="col-check"><input type="checkbox" class="row-check" /></td>
+        <th scope="row" class="col-email">
+          <button type="button" class="subject" data-i18n-attrs="title=openEmail"></button>
+          <span class="to"></span>
+        </th>
+        <td class="col-sent"></td>
+        <td class="col-remind"></td>
+        <td class="col-status"><span class="pill"></span><span class="status-note"></span></td>
+        <td class="col-note"></td>
+      </tr>
+    </template>
+
+    <template id="snooze-row-template">
+      <button type="button" class="snooze-row">
+        <span class="snooze-name"></span>
+        <span class="snooze-date"></span>
+        <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M6 4l4 4-4 4" /></svg>
+      </button>
+    </template>
+  </body>
+</html>

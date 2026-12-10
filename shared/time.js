@@ -260,8 +260,16 @@ var ReminderTime = (() => {
     }
   }
 
+  // Snooze offers these, and Pick date & time.
+  const SNOOZE_CHOICES = Object.freeze([
+    Object.freeze({ n: 1, u: "d" }),
+    Object.freeze({ n: 3, u: "d" }),
+    Object.freeze({ n: 1, u: "w" }),
+  ]);
+
   return {
     MIN_LEAD_MS,
+    SNOOZE_CHOICES,
     TIME_FORMATS,
     DATE_FORMATS,
     addDays,

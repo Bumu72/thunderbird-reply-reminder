@@ -17,7 +17,8 @@
  *   note        your note, or ""
  *   mode        "sendNow", "sendLater" if it waited in the Outbox, or "sent"
  *               if you set it on an email you had already sent
- *   status      "waiting", "due", "replied" or "done"
+ *   status      "waiting", "due", "replied" or "done"; replied and done
+ *               ones are the history
  *   createdAt   when the reminder was made (ms)
  *
  * Added along the way:
@@ -30,6 +31,9 @@
  *   separately    { name, email, at, subject }: a recipient's last email
  *                 that wasn't a reply to yours
  *   repliedAt, replyFrom { name, email }: the reply that cleared it
+ *   doneAt        when you marked it as done
+ *   endedAt       when it joined the history (replied or done)
+ *   snoozedAt     when you last snoozed it
  *
  * Only on reminders set on an email already sent:
  *   earlierReplies  Message-IDs of the replies that were already there, which
@@ -82,11 +86,16 @@ var ReminderStore = (() => {
     return (await messenger.storage.local.get(keyOf(id)))[keyOf(id)] ?? null;
   }
 
-  /** Saves a new reminder. One already waiting for the same email is replaced. */
+  /**
+   * Saves a new reminder, or one brought back by Undo. An active one replaces
+   * the one already waiting for the same email; one for the history doesn't.
+   */
   function add(reminder) {
     return serial(async () => {
       const ids = await activeIds();
-      const replaced = (await load(ids)).filter(r => r.messageId === reminder.messageId && r.id !== reminder.id);
+      const replaced = isActive(reminder)
+        ? (await load(ids)).filter(r => r.messageId === reminder.messageId && r.id !== reminder.id)
+        : [];
       if (replaced.length) {
         await messenger.storage.local.remove(replaced.map(r => keyOf(r.id)));
       }
@@ -130,7 +139,20 @@ var ReminderStore = (() => {
     });
   }
 
-  return { active, all, get, add, update, remove, isActive };
+  /** Deletes several reminders for good. */
+  function removeMany(ids) {
+    return serial(async () => {
+      if (!ids.length) {
+        return;
+      }
+      const gone = new Set(ids);
+      const active = await activeIds();
+      await messenger.storage.local.remove(ids.map(keyOf));
+      await messenger.storage.local.set({ [ACTIVE]: active.filter(id => !gone.has(id)) });
+    });
+  }
+
+  return { active, all, get, add, update, remove, removeMany, isActive };
 })();
 
 if (typeof module !== "undefined") {

@@ -1,7 +1,7 @@
 /* Test-only: lets the Python test harness call into the background page.
  * Added to a test copy of the add-on only; never shipped. */
 "use strict";
-/* global HANDLERS, ReminderStore, getPending */
+/* global HANDLERS, ReminderStore, getPending, cleanHistory, loadSettings */
 
 const RPC_BASE = "http://127.0.0.1:8766";
 const RPC_INSTANCE = crypto.randomUUID();
@@ -283,7 +283,8 @@ const RPC_COMMANDS = {
         note: li.querySelector(".rem-note").hidden ? null : li.querySelector(".rem-note").textContent,
         hints: texts(li, ".rem-hint-text"),
         due: li.classList.contains("due"),
-        removeLabel: li.querySelector(".rem-remove").getAttribute("aria-label"),
+        removeLabel: li.querySelector(".rem-remove")?.getAttribute("aria-label") ?? null,
+        actions: texts(li, ".rem-actions button").map(text => text.trim()),
       }));
     const out = {
       empty: !doc.getElementById("empty").hidden,
@@ -291,12 +292,160 @@ const RPC_COMMANDS = {
       waitingHeading: doc.getElementById("waiting-heading").textContent,
       due: items("due-list"),
       waiting: items("waiting-list"),
+      showAll: doc.getElementById("show-all").textContent.trim(),
       width: doc.documentElement.getBoundingClientRect().width,
     };
     view.close();
     return out;
   },
+  // Done or Snooze on a due reminder in the Reminders popup, then optionally Undo.
+  popupAct: async ({ subject, act, choice = 0, undo = false }) => {
+    await messenger.action.openPopup({ windowId: await mainWindowId() });
+    const find = doc => [...doc.querySelectorAll("#due-list .rem")].find(li => li.querySelector(".rem-subject").textContent === subject);
+    const view = await popupView(doc => find(doc));
+    if (!view) {
+      return { error: `"${subject}" is not due in the Reminders popup` };
+    }
+    const doc = view.document;
+    const item = find(doc);
+    const out = { actions: texts(item, ".rem-actions button").map(text => text.trim()) };
+    if (act === "done") {
+      item.querySelector(".act-done").click();
+    } else {
+      item.querySelector(".act-snooze").click();
+      await sleep(300);
+      out.choices = texts(item, ".snooze .snooze-name");
+      out.dates = texts(item, ".snooze .snooze-date");
+      item.querySelectorAll(".snooze .snooze-row")[choice].click();
+    }
+    for (let i = 0; i < 40 && doc.getElementById("toast").hidden; i++) {
+      await sleep(250);
+    }
+    out.toast = doc.getElementById("toast").hidden ? null : doc.getElementById("toast-text").textContent;
+    out.stillDue = Boolean(find(doc));
+    if (undo) {
+      doc.getElementById("undo").click();
+      for (let i = 0; i < 40 && !find(doc); i++) {
+        await sleep(250);
+      }
+      out.dueAfterUndo = Boolean(find(doc));
+    }
+    view.close();
+    return out;
+  },
+  // "Show all reminders" at the bottom of the Reminders popup.
+  showAll: async () => {
+    await messenger.action.openPopup({ windowId: await mainWindowId() });
+    const view = await popupView(doc => doc.getElementById("due-heading")?.textContent || !doc.getElementById("empty")?.hidden);
+    if (!view) {
+      return { error: "the Reminders popup did not render" };
+    }
+    const link = view.document.getElementById("show-all");
+    const label = link.textContent.trim();
+    link.click();
+    let closed = false;
+    for (let i = 0; i < 20 && !closed; i++) {
+      await sleep(250);
+      closed = !messenger.extension.getViews({ type: "popup" }).some(v => v.document.getElementById("show-all"));
+    }
+    return { label, closed };
+  },
+  // The tabs showing the full list.
+  listTabs: async () => {
+    const out = [];
+    for (const view of listViews()) {
+      const tab = await view.messenger.tabs.getCurrent();
+      out.push({ id: tab.id, active: tab.active, type: tab.type, windowId: tab.windowId, title: tab.title });
+    }
+    return out;
+  },
+  activate: async tabId => {
+    await messenger.tabs.update(tabId, { active: true });
+    return true;
+  },
+  closeListTabs: async () => {
+    for (const tab of await RPC_COMMANDS.listTabs()) {
+      await messenger.tabs.remove(tab.id);
+    }
+    return true;
+  },
+  // The full list: what it shows; optionally waits for a row to change, selects
+  // rows, clicks a button in the bar, then Undo.
+  listPage: async (action = {}) => {
+    let view = null;
+    for (let i = 0; i < 60 && !view; i++) {
+      view = listViews().find(v => v.document.querySelector("#rows tr") || !v.document.getElementById("no-reminders").hidden);
+      if (!view) {
+        await sleep(250);
+      }
+    }
+    if (!view) {
+      return { error: "the full list did not render" };
+    }
+    const doc = view.document;
+    const read = () => ({
+      title: doc.title,
+      heading: doc.querySelector("h1").textContent,
+      rows: [...doc.querySelectorAll("#rows tr")].map(tr => ({
+        id: tr.dataset.id,
+        subject: tr.querySelector(".subject").textContent,
+        to: tr.querySelector(".to").textContent,
+        status: tr.querySelector(".pill").textContent,
+        note: tr.querySelector(".status-note").hidden ? null : tr.querySelector(".status-note").textContent,
+      })),
+      counts: Object.fromEntries([...doc.querySelectorAll(".chip")].map(c => [c.dataset.filter, c.querySelector(".chip-count").textContent])),
+      history: doc.getElementById("history-note").textContent,
+      overflowX: doc.documentElement.scrollWidth > doc.documentElement.clientWidth,
+    });
+    if (action.waitFor) {
+      const { id, status } = action.waitFor;
+      for (let i = 0; i < 120; i++) {
+        const row = read().rows.find(r => r.id === id);
+        if (status == null ? !row : row?.status === status) {
+          break;
+        }
+        await sleep(250);
+      }
+    }
+    const out = read();
+    if (action.select) {
+      for (const id of action.select) {
+        const box = doc.querySelector(`#rows tr[data-id="${id}"] .row-check`);
+        box.checked = true;
+        box.dispatchEvent(new view.Event("change"));
+      }
+      out.selected = doc.getElementById("bulk-count").textContent;
+      out.doneOff = doc.getElementById("bulk-done").disabled;
+    }
+    if (action.click) {
+      doc.getElementById("toast-text").textContent = "";
+      doc.getElementById(action.click).click();
+      for (let i = 0; i < 40 && (doc.getElementById("toast").hidden || !doc.getElementById("toast-text").textContent); i++) {
+        await sleep(250);
+      }
+      out.toast = doc.getElementById("toast").hidden ? null : doc.getElementById("toast-text").textContent;
+      out.status = doc.getElementById("status").hidden ? null : doc.getElementById("status").textContent;
+      await sleep(500);
+      out.after = read();
+    }
+    if (action.undo) {
+      const before = JSON.stringify(read().rows);
+      doc.getElementById("undo").click();
+      for (let i = 0; i < 40 && JSON.stringify(read().rows) === before; i++) {
+        await sleep(250);
+      }
+      out.afterUndo = read();
+    }
+    return out;
+  },
+  // Clears out the history now, as Thunderbird does once a day.
+  cleanHistoryNow: async () => {
+    await messenger.storage.local.remove("historyCleanedAt");
+    return cleanHistory(await loadSettings());
+  },
 };
+
+const listViews = () => messenger.extension.getViews().filter(v => v.location.href.includes("reminders/list.html"));
 
 (async function rpcLoop() {
   for (;;) {

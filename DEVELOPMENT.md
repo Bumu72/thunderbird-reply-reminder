@@ -119,6 +119,33 @@ building and testing against Thunderbird 153 ESR.
   choose before that search is done, replies dated before the reminder count
   as already there.
 
+## Snooze, Done, Undo and the full list
+
+- **Pages hear about changes** through `runtime.sendMessage` from the
+  background, which reaches the add-on's open pages and rejects when none is
+  open (the background ignores that). Pages also receive what other pages send
+  to the background, so the list reacts only to `{ type: "changed" }`, and
+  loads again after a short pause, once for several changes in a row.
+- **"Show all reminders" comes back to the list's tab.** The list notes its
+  tab in session storage (`listTab`) when it opens; `openList` brings that tab
+  and its window to the front, or opens a new tab if it was closed.
+- **Thunderbird shows an address bar above every add-on page in a tab**, with
+  its `moz-extension://` address: a content tab gets `tabtoolbar="true"` for any
+  page that isn't an `about:` page (`specialTabs.js`). An add-on can't hide it.
+- **Undo puts reminders back as they were** (`restore`), with two exceptions: a
+  reply that came in meanwhile wins, and putting back a reminder from the
+  history never replaces the active reminder of the same email. Putting back
+  an active one does (`ReminderStore.add`).
+- **The history** is replied and done reminders. `cleanHistory` removes those
+  that ended (`endedAt`; older reminders fall back to `doneAt`, `repliedAt`,
+  `dueSince` and so on) more than `historyDays` ago, `0` meaning never. It runs
+  with the regular check, at most once a day.
+- **Headless screenshots leave out faded elements.** In the tests' headless
+  Thunderbird, screenshots don't draw anything in an add-on page with
+  `opacity` below 1 (0.99 draws; 0.8 and 0.5 don't). Text that must show uses a
+  colour instead, such as the counts on the filter buttons. Disabled buttons
+  still fade with `opacity`, so they only go missing from test screenshots.
+
 ## Sending
 
 - A failed send can be reported as sent: `compose.onAfterSend` without an

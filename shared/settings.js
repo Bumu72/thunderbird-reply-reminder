@@ -4,6 +4,7 @@
 
 var ReminderSettings = (() => {
   const MAX_CHOICES = 6;
+  const HISTORY_DAYS = Object.freeze([30, 90, 365, 0]);
 
   const DEFAULTS = Object.freeze({
     // The choices in the Remind popup: days (d) or weeks (w).
@@ -31,6 +32,9 @@ var ReminderSettings = (() => {
     tagWaiting: false,
     // A bounce makes the reminder due right away.
     bounceDue: true,
+    // How long replied and done reminders stay in the history, in days
+    // (0: forever).
+    historyDays: 365,
     // Test mode: each day counts as one minute.
     testMode: false,
   });
@@ -47,6 +51,7 @@ var ReminderSettings = (() => {
       ? [...new Set(s.workDays.filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
       : [...DEFAULTS.workDays];
     s.time = /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time) ? s.time : DEFAULTS.time;
+    s.historyDays = HISTORY_DAYS.includes(s.historyDays) ? s.historyDays : DEFAULTS.historyDays;
     // On unless turned off, or off unless turned on, like the defaults.
     for (const [key, value] of Object.entries(DEFAULTS)) {
       if (typeof value === "boolean") {
@@ -66,7 +71,7 @@ var ReminderSettings = (() => {
     }
   }
 
-  return { MAX_CHOICES, DEFAULTS, normalize, load };
+  return { MAX_CHOICES, HISTORY_DAYS, DEFAULTS, normalize, load };
 })();
 
 if (typeof module !== "undefined") {

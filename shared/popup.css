@@ -692,7 +692,8 @@ body.reminders {
   background: var(--hover);
 }
 
-.rem-open > span {
+.rem-open > span,
+.rem-body > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -703,7 +704,8 @@ body.reminders {
 }
 
 /* Names and addresses may take two lines, so "and 2 more" isn't cut off. */
-.rem-open > .rem-to {
+.rem-open > .rem-to,
+.rem-body > .rem-to {
   white-space: normal;
   overflow-wrap: break-word;
 }
@@ -724,7 +726,8 @@ body.reminders {
 }
 
 /* What happened since: "Elena wrote to you separately…", a bounce. */
-.rem-open > .rem-hint {
+.rem-open > .rem-hint,
+.rem-body > .rem-hint {
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -772,6 +775,108 @@ body.reminders {
   stroke: currentColor;
   stroke-width: 1.4;
   stroke-linecap: round;
+}
+
+/* A due reminder: its text, then Open, Snooze and Done */
+.rem.due {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 8px 8px;
+}
+
+.rem-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rem-actions .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.caret {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.act-snooze[aria-expanded="true"] {
+  background: var(--active);
+}
+
+.act-snooze[aria-expanded="true"] .caret {
+  transform: rotate(180deg);
+}
+
+/* The Snooze menu: Tomorrow, In 3 days, In 1 week, Pick date & time */
+.snooze {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.snooze-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: start;
+}
+
+.snooze-row:hover {
+  background: var(--hover);
+}
+
+.snooze-name {
+  font-weight: 500;
+}
+
+.snooze-date {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.snooze-pick[aria-expanded="true"] {
+  background: var(--active);
+}
+
+.snooze-pick[aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.snooze .picker {
+  margin: 4px 0 0;
+  padding: 8px 4px 4px;
+}
+
+/* "Show all reminders" */
+.all-row {
+  margin: 8px 2px 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
 }
 
 .toast {

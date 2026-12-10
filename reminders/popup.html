@@ -6,6 +6,8 @@
     <link rel="stylesheet" href="../shared/popup.css" />
     <script src="../shared/i18n.js" defer></script>
     <script src="../shared/time.js" defer></script>
+    <script src="../shared/picker.js" defer></script>
+    <script src="../shared/snooze.js" defer></script>
     <script src="popup.js" defer></script>
   </head>
   <body class="reminders">
@@ -28,10 +30,110 @@
 
     <p class="status" id="status" role="status" hidden></p>
 
+    <div class="all-row">
+      <button type="button" class="link" id="show-all">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>
+        <span data-i18n="showAll"></span>
+      </button>
+    </div>
+
     <div class="toast" id="toast" role="status" hidden>
       <span id="toast-text"></span>
       <button type="button" id="undo" data-i18n="undo"></button>
     </div>
+
+    <!-- Moved into the Snooze menu that's open, for Pick date & time. -->
+    <form class="picker" id="picker" hidden novalidate>
+      <div class="fields">
+        <div class="field">
+          <span class="field-label" id="date-label" data-i18n="pickDate"></span>
+          <button
+            type="button"
+            class="field-box"
+            id="date-button"
+            data-part="date-button"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="calendar"
+            aria-labelledby="date-label date-text"
+          >
+            <span class="field-value" id="date-text" data-part="date-text"></span>
+            <svg class="field-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="3" width="12" height="11" rx="1.5" />
+              <path d="M2 6.5h12M5 1.75v2.5M11 1.75v2.5" />
+            </svg>
+          </button>
+        </div>
+        <div class="field">
+          <label class="field-label" for="time-input" data-i18n="pickTime"></label>
+          <div class="field-box time-box" data-part="time-box">
+            <input
+              id="time-input"
+              data-part="time-input"
+              class="field-value"
+              type="text"
+              role="combobox"
+              aria-expanded="false"
+              aria-controls="time-list"
+              aria-autocomplete="none"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" class="field-toggle" data-part="time-toggle" tabindex="-1" data-i18n-attrs="aria-label=pickShowTimes">
+              <svg class="field-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="M8 4.75V8.25h2.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="calendar" id="calendar" data-part="calendar" role="dialog" data-i18n-attrs="aria-label=pickChooseDate" hidden>
+        <div class="cal-head">
+          <button type="button" class="cal-nav" data-part="cal-prev" data-i18n-attrs="aria-label=pickPrevMonth">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4L6 8l4 4" /></svg>
+          </button>
+          <span class="cal-title" id="cal-title" data-part="cal-title" aria-live="polite"></span>
+          <button type="button" class="cal-nav" data-part="cal-next" data-i18n-attrs="aria-label=pickNextMonth">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+          </button>
+        </div>
+        <table class="cal-grid" role="grid" aria-labelledby="cal-title">
+          <thead>
+            <tr data-part="cal-weekdays"></tr>
+          </thead>
+          <tbody data-part="cal-body"></tbody>
+        </table>
+      </div>
+
+      <ul class="time-list" id="time-list" data-part="time-list" role="listbox" data-i18n-attrs="aria-label=pickTimes" hidden></ul>
+
+      <p class="hint" id="pick-hint" aria-live="polite"></p>
+      <div class="actions">
+        <button type="submit" class="primary" id="pick-submit" data-i18n="snoozeSubmit"></button>
+      </div>
+    </form>
+
+    <template id="due-template">
+      <li class="rem due">
+        <div class="rem-body">
+          <span class="rem-subject"></span>
+          <span class="rem-to"></span>
+          <span class="rem-when"></span>
+          <span class="rem-note" hidden></span>
+        </div>
+        <div class="rem-actions">
+          <button type="button" class="secondary act-open" data-i18n="actOpen"></button>
+          <button type="button" class="secondary act-snooze" aria-expanded="false">
+            <span data-i18n="actSnooze"></span>
+            <svg class="caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" /></svg>
+          </button>
+          <button type="button" class="secondary act-done" data-i18n="actDone"></button>
+        </div>
+        <div class="snooze" role="group" data-i18n-attrs="aria-label=snoozeUntil" hidden></div>
+      </li>
+    </template>
 
     <template id="reminder-template">
       <li class="rem">
@@ -45,6 +147,14 @@
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
       </li>
+    </template>
+
+    <template id="snooze-row-template">
+      <button type="button" class="snooze-row">
+        <span class="snooze-name"></span>
+        <span class="snooze-date"></span>
+        <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M6 4l4 4-4 4" /></svg>
+      </button>
     </template>
 
     <template id="hint-template">

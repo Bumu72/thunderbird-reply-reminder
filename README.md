@@ -8,11 +8,12 @@ Made by [bumu.studio](https://bumu.studio), built with
 [Claude Code](https://claude.com/claude-code). A companion to
 [Schedule Send](https://github.com/Bumu72/thunderbird-schedule-send).
 
-> **Work in progress.** This is step 3 of 6 (see [PLAN.md](PLAN.md)). Replies
-> are noticed, reminders become due when nobody replies, and you can set them
-> on emails you already sent. Still to come: Snooze, Done, Write follow-up,
-> the full list and the settings page (step 4); working with Schedule Send
-> (step 5).
+> **Work in progress.** This is the first half of step 4 of 6 (see
+> [PLAN.md](PLAN.md)). Replies are noticed, reminders become due when nobody
+> replies, you can set them on emails you already sent, and you can snooze
+> them, mark them done and see them all in a full list. Still to come: Write
+> follow-up and the settings page (the rest of step 4); working with Schedule
+> Send (step 5).
 
 ## Install
 
@@ -62,11 +63,35 @@ choices, counted from now rather than from when you sent the email.
   **Remind · due**. Click it to change the reminder, its note, or click
   **Don't remind me**.
 
-Click **Reminders** in the main window to see your reminders: what's due, and
-what's still waiting for a reply. Click one to open your email; click × to
-remove it (with Undo). If you've just moved the email, for example on your
-phone, Thunderbird may not be able to load it until it has checked your
-folders again: the list then says so. Click Get Messages and try again.
+## Your reminders
+
+Click **Reminders** in the main window for a quick look: what's due, and what's
+still waiting for a reply.
+
+- A due reminder offers **Open**, **Snooze** and **Done**. Snooze lets you
+  choose Tomorrow, In 3 days, In 1 week, or Pick date & time, and the reminder
+  waits again until then. Done ends it. Either way the No reply tag comes off
+  your email.
+- Click a waiting reminder to open your email, or × to remove it.
+- Each of these offers **Undo** for a few seconds.
+
+**Show all reminders**, at the bottom, opens the full list in a tab: every
+reminder, including the history, the ones that got a reply or that you marked
+done.
+
+- Search by subject, recipient or note, and show **All**, **Due**, **Waiting**
+  or **History**.
+- Tick reminders to **Snooze** them, mark them **Done** or **Remove** them,
+  several at once, with Undo. Remove deletes the reminders, never your emails.
+- Click a subject to open the email.
+- The list updates by itself, for example when a reply comes in.
+
+The history keeps replied and done reminders for a year. The settings page
+(the rest of step 4) will let you choose 30 days, 90 days, 1 year or forever.
+
+If you've just moved an email, for example on your phone, Thunderbird may not
+be able to load it until it has checked your folders again: the list then says
+so. Click Get Messages and try again.
 
 ## When someone replies, or nobody does
 
@@ -142,9 +167,11 @@ background/          keeps reminders (store.js), recognises replies (replies.js)
 compose/             the Remind popup in the compose window
 display/             the Remind popup for emails you already sent: above an email, or in the
                      window from the right-click menu
-reminders/           the Reminders popup in the main window
+reminders/           the Reminders popup in the main window (popup.*), and the full list in a
+                     tab (list.*)
 shared/              dates and times, the date & time picker, the choices both Remind popups
-                     share (remind-form.js), settings, texts, popup styles
+                     share (remind-form.js), the Snooze menu (snooze.js), settings, texts,
+                     popup styles
 _locales/en/         every text the add-on shows, ready for translation
 icons/               the bell (light or dark by itself) and add-on icons (addon.svg is the source of the PNGs)
 tests/               automated tests (see tests/README.md)

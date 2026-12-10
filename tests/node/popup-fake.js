@@ -12,13 +12,22 @@ function fakeMessenger({ tab = { id: 7, type: "messageCompose" }, handler }) {
     const MESSAGES = ${JSON.stringify(MESSAGES)};
     ${getMessage.toString()}
     window.__sent = [];
+    window.__listeners = [];
+    window.__session = {};
     window.__closed = false;
     window.__windowUpdates = [];
     window.close = () => { window.__closed = true; };
     const __handler = ${handler};
     window.messenger = {
       i18n: { getMessage },
-      tabs: { query: async () => [${JSON.stringify(tab)}] },
+      tabs: { query: async () => [${JSON.stringify(tab)}], getCurrent: async () => (${JSON.stringify(tab)}) },
+      storage: {
+        session: {
+          set: async items => {
+            Object.assign(window.__session, JSON.parse(JSON.stringify(items)));
+          },
+        },
+      },
       windows: {
         getCurrent: async () => ({ id: 3, height: window.__windowHeight ?? window.outerHeight }),
         update: async (id, props) => {
@@ -32,8 +41,11 @@ function fakeMessenger({ tab = { id: 7, type: "messageCompose" }, handler }) {
           window.__sent.push(JSON.parse(JSON.stringify(message)));
           return __handler(message);
         },
+        onMessage: { addListener: listener => window.__listeners.push(listener) },
       },
-    };`;
+    };
+    // A message from the background to the page, such as { type: "changed" }.
+    window.__tellPage = message => window.__listeners.forEach(listener => listener(message));`;
 }
 
 const SHOTS = path.join(process.env.TEST_HOME || "/var/tmp/reply-reminder-tests", "runs", "screenshots");

@@ -254,7 +254,9 @@ Reminder isn't installed, Schedule Send works exactly as it does now.
 2. Reply detection, due times, tags, the toolbar count and the notification.
 3. Sent emails: the right-click menu, the Remind button above an email, and
    the "already replied" check.
-4. Follow-up, snooze, done, history, the full list and the settings page.
+4. Follow-up, snooze, done, history, the full list and the settings page, in
+   two installable files: first the full list, Snooze, Done and the history;
+   then Write follow-up and the settings page.
 5. Schedule Send 1.8 and the server change, on a branch in Schedule Send's
    repository, tested both ways.
 6. A couple of weeks of your own use, then the listing on

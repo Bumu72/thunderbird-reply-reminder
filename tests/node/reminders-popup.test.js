@@ -1,4 +1,6 @@
-// The Reminders popup, in a browser with a fake Thunderbird.
+// The Reminders popup, in a browser with a fake Thunderbird: due and waiting
+// reminders, Open, Snooze (with Pick date & time), Done, remove and Undo, and
+// Show all reminders.
 process.env.TZ = "Europe/Berlin";
 const { chromium } = require("playwright");
 const assert = require("assert");
@@ -93,18 +95,49 @@ const check = (name, cond) => {
   n++;
 };
 
-// The fake background keeps the reminders in the page, so remove and undo work.
-async function open(browser, { reminders = REMINDERS, scheme = "light", openOk = true } = {}) {
+// The fake background keeps the reminders in the page, so Snooze, Done, remove
+// and Undo work.
+async function open(browser, { reminders = REMINDERS, scheme = "light", openOk = true, actionsOk = true } = {}) {
   const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width: 360, height: 600 }, locale: "en-GB", timezoneId: "Europe/Berlin" });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
   const handler = `message => {
     window.__store = window.__store || ${JSON.stringify(reminders)};
+    const settings = ${JSON.stringify(SETTINGS)};
+    const ids = message.ids ?? [message.id];
+    const picked = () => window.__store.filter(r => ids.includes(r.id));
+    const change = changes => {
+      const before = picked();
+      window.__store = window.__store.map(r => (ids.includes(r.id) ? { ...r, ...changes } : r));
+      return before;
+    };
+    if (!${actionsOk} && ["snooze", "done"].includes(message.type)) {
+      return { ok: false };
+    }
     switch (message.type) {
-      case "list": return { reminders: window.__store, settings: ${JSON.stringify(SETTINGS)} };
-      case "remove": window.__store = window.__store.filter(r => r.id !== message.id); return { ok: true };
-      case "restore": window.__store = [...window.__store, message.reminder]; return { ok: true };
+      case "list": return { reminders: window.__store.filter(r => r.status === "due" || r.status === "waiting"), settings };
+      case "snooze": {
+        if (message.choice.at && message.choice.at < Date.now()) return { ok: false, past: true };
+        const dueAt = ReminderTime.dueFor(message.choice, new Date(), settings).getTime();
+        const before = change({ status: "waiting", dueAt, dueSince: null, reason: null });
+        return { ok: true, count: before.length, dueAt, before };
+      }
+      case "done": {
+        const before = change({ status: "done", doneAt: Date.now() });
+        return { ok: true, count: before.length, before };
+      }
+      case "remove": {
+        const before = picked();
+        window.__store = window.__store.filter(r => !ids.includes(r.id));
+        return { ok: true, count: before.length, before };
+      }
+      case "restore": {
+        const back = message.reminders;
+        window.__store = [...window.__store.filter(r => !back.some(b => b.id === r.id)), ...back];
+        return { ok: true, count: back.length };
+      }
       case "open": return { ok: ${openOk} };
+      case "openList": return { ok: true };
     }
     return { ok: false };
   }`;
@@ -171,13 +204,116 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     check("toast", (await page.isVisible("#toast")) && (await page.textContent("#toast-text")) === "Reminder removed.");
     await page.click("#undo");
     await page.waitForFunction(() => document.getElementById("waiting-heading").textContent.endsWith("3"));
-    check("undo sends the reminder back", (await sent(page)).some(m => m.type === "restore" && m.reminder.id === "r-anna" && m.reminder.subject === "Offer for the spring catalogue"));
+    check(
+      "undo sends the reminder back",
+      (await sent(page)).some(m => m.type === "restore" && m.reminders?.[0]?.id === "r-anna" && m.reminders[0].subject === "Offer for the spring catalogue")
+    );
     check("toast gone", await page.isHidden("#toast"));
 
-    // Open
-    await page.click("#due-list .rem-open");
-    check("open sent", (await sent(page)).some(m => m.type === "open" && m.id === "r-elena"));
+    // A due reminder: Open, Snooze and Done, no ×.
+    check(`due buttons: ${await texts(page, "#due-list .rem:nth-child(1) .rem-actions button")}`, (await texts(page, "#due-list .rem:nth-child(1) .rem-actions button")).join("|") === "Open|Snooze|Done");
+    check("no × on due reminders", (await page.$$("#due-list .rem-remove")).length === 0);
+    check("the waiting ones keep theirs", (await page.$$("#waiting-list .rem-remove")).length === 3);
+    await page.click("#due-list .rem:nth-child(1) .act-open");
+    check("Open sends open", (await sent(page)).some(m => m.type === "open" && m.id === "r-elena"));
     check("popup closes after opening", await page.evaluate(() => window.__closed));
+    await ctx.close();
+  }
+
+  {
+    // Snooze: the choices with their dates, counted from now.
+    const { ctx, page } = await open(browser);
+    const elena = "#due-list .rem:nth-child(1)";
+    check("Snooze starts closed", (await page.isHidden(`${elena} .snooze`)) && (await page.getAttribute(`${elena} .act-snooze`, "aria-expanded")) === "false");
+    await page.click(`${elena} .act-snooze`);
+    check("Snooze opens its choices", (await page.isVisible(`${elena} .snooze`)) && (await page.getAttribute(`${elena} .act-snooze`, "aria-expanded")) === "true");
+    const names = await texts(page, `${elena} .snooze-name`);
+    const dates = await texts(page, `${elena} .snooze-date`);
+    check(`choices: ${names}`, names.join("|") === "Tomorrow|In 3 days|In 1 week|Pick date & time");
+    check(`dates, working days at 9:00: ${dates}`, dates.join("|") === "Thu 10 Dec, 09:00|Mon 14 Dec, 09:00|Wed 16 Dec, 09:00");
+    check("the first choice has the focus", await page.evaluate(() => document.activeElement.classList.contains("snooze-row")));
+    check(
+      "Pick date & time shows its arrow, the others their dates",
+      (await page.isVisible(`${elena} .snooze-pick .chevron`)) && (await page.$$(`${elena} .snooze-row .chevron:not([hidden])`)).length === 1
+    );
+    check("the other due reminder's menu stays closed", await page.isHidden("#due-list .rem:nth-child(2) .snooze"));
+    await shot(page, "reminders-snooze-light");
+    await page.click("#due-list .rem:nth-child(2) .act-snooze");
+    check("one menu at a time", (await page.isHidden(`${elena} .snooze`)) && (await page.isVisible("#due-list .rem:nth-child(2) .snooze")));
+    await page.keyboard.press("Escape");
+    check("Escape closes the menu, not the popup", (await page.isHidden("#due-list .rem:nth-child(2) .snooze")) && !(await page.evaluate(() => window.__closed)));
+    check("…and gives the focus back to Snooze", await page.evaluate(() => document.activeElement.classList.contains("act-snooze")));
+
+    await page.click(`${elena} .act-snooze`);
+    await page.click(`${elena} .snooze-row:nth-child(2)`);
+    const snooze = (await sent(page)).find(m => m.type === "snooze");
+    check(`In 3 days sends snooze (${JSON.stringify(snooze)})`, snooze?.ids.join() === "r-elena" && snooze.choice.n === 3 && snooze.choice.u === "d");
+    await page.waitForFunction(() => document.getElementById("due-heading").textContent.endsWith("1"));
+    check(`toast: ${await page.textContent("#toast-text")}`, (await page.textContent("#toast-text")) === "Snoozed until Mon 14 Dec, 09:00." && (await page.isVisible("#undo")));
+    check("Elena is waiting now, the soonest first", (await texts(page, "#waiting-list .rem-subject"))[0] === "Offer for the spring catalogue" && (await texts(page, "#waiting-list .rem-subject")).includes("Photos for the brochure"));
+    await page.click("#undo");
+    await page.waitForFunction(() => document.getElementById("due-heading").textContent.endsWith("2"));
+    check("Undo sends her back as she was", (await sent(page)).some(m => m.type === "restore" && m.reminders[0].id === "r-elena" && m.reminders[0].status === "due"));
+
+    // Pick date & time.
+    await page.click(`${elena} .act-snooze`);
+    await page.click(`${elena} .snooze-pick`);
+    check("Pick date & time opens the picker in the menu", (await page.isVisible(`${elena} .snooze #picker`)) && (await page.getAttribute(`${elena} .snooze-pick`, "aria-expanded")) === "true");
+    check(`it starts tomorrow at 9:00: ${await page.textContent("#date-text")} ${await page.inputValue("#time-input")}`, (await page.textContent("#date-text")) === "Thu 10 Dec" && (await page.inputValue("#time-input")) === "09:00");
+    check(`…and says when: ${await page.textContent("#pick-hint")}`, (await page.textContent("#pick-hint")) === "Reminds you again Thu 10 Dec, 09:00 if nobody has replied.");
+    await shot(page, "reminders-snooze-pick-light");
+    await page.fill("#time-input", "16:45");
+    await page.press("#time-input", "Enter");
+    await page.click("#pick-submit");
+    const picked = (await sent(page)).filter(m => m.type === "snooze").pop();
+    check(`the picked time is sent (${JSON.stringify(picked?.choice)})`, picked?.choice.at === local(2026, 12, 10, 16, 45));
+    await page.waitForFunction(() => document.getElementById("due-heading").textContent.endsWith("1"));
+    check(`toast: ${await page.textContent("#toast-text")}`, (await page.textContent("#toast-text")) === "Snoozed until Thu 10 Dec, 16:45.");
+    await ctx.close();
+  }
+
+  {
+    // A picked time that passes before Snooze is clicked.
+    const { ctx, page } = await open(browser);
+    await page.click("#due-list .rem:nth-child(1) .act-snooze");
+    await page.click("#due-list .rem:nth-child(1) .snooze-pick");
+    await page.clock.setFixedTime(new Date(2026, 11, 10, 10, 0));
+    await page.click("#pick-submit");
+    check(`a time that has passed: ${await page.textContent("#pick-hint")}`, (await page.textContent("#pick-hint")) === "That time has already passed.");
+    check("…nothing is sent", !(await sent(page)).some(m => m.type === "snooze"));
+    await ctx.close();
+  }
+
+  {
+    // Done, with Undo; and Show all reminders.
+    const { ctx, page } = await open(browser);
+    await page.click("#due-list .rem:nth-child(2) .act-done");
+    check("Done sends done", (await sent(page)).some(m => m.type === "done" && m.ids.join() === "r-sofia"));
+    await page.waitForFunction(() => document.getElementById("due-heading").textContent.endsWith("1"));
+    check(`toast: ${await page.textContent("#toast-text")}`, (await page.textContent("#toast-text")) === "“Contract renewal 2027” marked as done.");
+    check("…and it's gone from the popup", !(await texts(page, "#due-list .rem-subject")).includes("Contract renewal 2027"));
+    await page.click("#undo");
+    await page.waitForFunction(() => document.getElementById("due-heading").textContent.endsWith("2"));
+    check("Undo brings it back", (await sent(page)).some(m => m.type === "restore" && m.reminders[0].id === "r-sofia" && m.reminders[0].status === "due"));
+    check(`Show all reminders: ${await page.textContent("#show-all")}`, (await page.textContent("#show-all")).trim() === "Show all reminders");
+    await page.click("#show-all");
+    check("…opens the full list and closes the popup", (await sent(page)).some(m => m.type === "openList") && (await page.evaluate(() => window.__closed)));
+    await ctx.close();
+  }
+
+  {
+    const { ctx, page } = await open(browser, { actionsOk: false });
+    await page.click("#due-list .rem:nth-child(2) .act-done");
+    await page.waitForFunction(() => !document.getElementById("status").hidden);
+    check(`Done failed: told (${await page.textContent("#status")})`, (await page.textContent("#status")) === "Couldn't change the reminder. Please try again.");
+    check("…and it stays", (await texts(page, "#due-list .rem-subject")).includes("Contract renewal 2027"));
+    await ctx.close();
+  }
+
+  {
+    const { ctx, page } = await open(browser, { scheme: "dark" });
+    await page.click("#due-list .rem:nth-child(1) .act-snooze");
+    await shot(page, "reminders-snooze-dark");
     await ctx.close();
   }
 
@@ -216,6 +352,7 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   {
     const { ctx, page } = await open(browser, { reminders: [] });
     check("no reminders: explained", (await page.isVisible("#empty")) && (await page.isHidden("#due-section")) && (await page.isHidden("#waiting-section")));
+    check("…and the full list is still offered, for the history", await page.isVisible("#show-all"));
     await shot(page, "reminders-empty");
     await ctx.close();
   }

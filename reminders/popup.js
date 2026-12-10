@@ -1,7 +1,7 @@
-/* Reply Reminder – the Reminders popup in the main window: what's due, and
- * what's still waiting for a reply. */
+/* Reply Reminder – the Reminders popup in the main window: what's due, with
+ * Open, Snooze and Done, and what's still waiting for a reply. */
 "use strict";
-/* global ReminderTime, I18n */
+/* global ReminderTime, I18n, SnoozeMenu */
 
 const $ = id => document.getElementById(id);
 const T = ReminderTime;
@@ -11,11 +11,18 @@ const TOAST_MS = 8000;
 
 const state = {
   reminders: [],
-  removed: null, // the last removed reminder, until Undo is no longer offered
+  settings: null,
+  // The reminders as they were before the last Snooze, Done or remove, until
+  // Undo is no longer offered.
+  undo: null,
   toastTimer: null,
+  // The reminder whose Snooze menu is open.
+  snoozeFor: null,
 };
 
 const send = message => messenger.runtime.sendMessage(message);
+
+let snoozeMenu = null;
 
 function showStatus(text) {
   $("status").textContent = text;
@@ -65,10 +72,9 @@ function hintsFor(reminder, now) {
   return hints;
 }
 
-function renderItem(reminder, now) {
+/** Subject, recipients, dates, note and hints, into the item's text part. */
+function fillText(item, part, reminder, now) {
   const due = reminder.status === "due";
-  const item = $("reminder-template").content.firstElementChild.cloneNode(true);
-  item.classList.toggle("due", due);
   const subject = reminder.subject || t("noSubject");
   item.querySelector(".rem-subject").textContent = subject;
   item.querySelector(".rem-subject").title = subject;
@@ -90,8 +96,30 @@ function renderItem(reminder, now) {
   for (const text of hintsFor(reminder, now)) {
     const hint = hintTemplate.cloneNode(true);
     hint.querySelector(".rem-hint-text").textContent = text;
-    item.querySelector(".rem-open").append(hint);
+    part.append(hint);
   }
+}
+
+/** A due reminder: its text, then Open, Snooze and Done. */
+function renderDue(reminder, now) {
+  const item = $("due-template").content.firstElementChild.cloneNode(true);
+  item.dataset.id = reminder.id;
+  fillText(item, item.querySelector(".rem-body"), reminder, now);
+  const menu = item.querySelector(".snooze");
+  const toggle = item.querySelector(".act-snooze");
+  menu.id = `snooze-${reminder.id}`;
+  toggle.setAttribute("aria-controls", menu.id);
+  item.querySelector(".act-open").addEventListener("click", () => openEmail(reminder));
+  toggle.addEventListener("click", () => toggleSnooze(reminder.id));
+  item.querySelector(".act-done").addEventListener("click", () => done(reminder));
+  return item;
+}
+
+/** A reminder still waiting: click to open the email, × to remove it. */
+function renderWaiting(reminder, now) {
+  const item = $("reminder-template").content.firstElementChild.cloneNode(true);
+  item.dataset.id = reminder.id;
+  fillText(item, item.querySelector(".rem-open"), reminder, now);
   item.querySelector(".rem-open").addEventListener("click", () => openEmail(reminder));
   item.querySelector(".rem-remove").addEventListener("click", () => remove(reminder));
   return item;
@@ -101,21 +129,49 @@ function render() {
   const now = new Date();
   // Due: the latest first. Waiting: the soonest first.
   const due = state.reminders.filter(r => r.status === "due").sort((a, b) => (b.dueSince ?? b.dueAt) - (a.dueSince ?? a.dueAt));
-  const waiting = state.reminders.filter(r => r.status !== "due").sort((a, b) => a.dueAt - b.dueAt);
-  const sorted = [...due, ...waiting];
+  const waiting = state.reminders.filter(r => r.status === "waiting").sort((a, b) => a.dueAt - b.dueAt);
+  const total = due.length + waiting.length;
 
-  $("empty").hidden = sorted.length > 0;
-  $("due-section").hidden = sorted.length === 0;
+  $("empty").hidden = total > 0;
+  $("due-section").hidden = total === 0;
   $("waiting-section").hidden = waiting.length === 0;
   $("due-heading").textContent = t("dueHeading", due.length);
   $("waiting-heading").textContent = t("waitingHeading", waiting.length);
   $("nothing-due").hidden = due.length > 0;
-  $("due-list").replaceChildren(...due.map(r => renderItem(r, now)));
-  $("waiting-list").replaceChildren(...waiting.map(r => renderItem(r, now)));
+  $("due-list").replaceChildren(...due.map(r => renderDue(r, now)));
+  $("waiting-list").replaceChildren(...waiting.map(r => renderWaiting(r, now)));
+  if (!due.some(r => r.id === state.snoozeFor)) {
+    state.snoozeFor = null;
+  }
+  showSnooze();
+}
+
+/** Opens the Snooze menu of `state.snoozeFor`, closing any other. */
+function showSnooze() {
+  for (const item of $("due-list").children) {
+    const open = item.dataset.id === state.snoozeFor;
+    const menu = item.querySelector(".snooze");
+    item.querySelector(".act-snooze").setAttribute("aria-expanded", String(open));
+    menu.hidden = !open;
+    if (open) {
+      snoozeMenu.open(menu, state.settings);
+    } else {
+      menu.replaceChildren();
+    }
+  }
+}
+
+function toggleSnooze(id) {
+  state.snoozeFor = state.snoozeFor === id ? null : id;
+  showSnooze();
+  if (!state.snoozeFor) {
+    $("due-list").querySelector(`[data-id="${CSS.escape(id)}"] .act-snooze`)?.focus();
+  }
 }
 
 async function load() {
   const response = await send({ type: "list" });
+  state.settings = response.settings;
   T.setDateFormat(response.settings.dateFormat);
   T.setTimeFormat(response.settings.timeFormat);
   state.reminders = response.reminders || [];
@@ -135,33 +191,79 @@ async function openEmail(reminder) {
 function hideToast() {
   clearTimeout(state.toastTimer);
   $("toast").hidden = true;
-  state.removed = null;
+  state.undo = null;
 }
 
-async function remove(reminder) {
-  await send({ type: "remove", id: reminder.id });
-  state.reminders = state.reminders.filter(r => r.id !== reminder.id);
-  render();
-  state.removed = reminder;
-  $("toast-text").textContent = t("removedToast");
+/** "Reminder removed." with Undo, which puts `before` back. */
+function showToast(text, before) {
+  state.undo = before?.length ? before : null;
+  $("toast-text").textContent = text;
+  $("undo").hidden = !state.undo;
   $("toast").hidden = false;
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(hideToast, TOAST_MS);
 }
 
-async function undoRemove() {
-  const reminder = state.removed;
-  hideToast();
-  if (!reminder) {
+async function snooze(id, choice) {
+  showStatus("");
+  const response = await send({ type: "snooze", ids: [id], choice });
+  if (response?.past) {
+    return response;
+  }
+  if (!response?.ok) {
+    showStatus(t("actionFailed"));
+    return response;
+  }
+  state.snoozeFor = null;
+  showToast(t("snoozedUntil", T.formatDateTime(new Date(response.dueAt))), response.before);
+  await load();
+  return response;
+}
+
+async function done(reminder) {
+  showStatus("");
+  const response = await send({ type: "done", ids: [reminder.id] });
+  if (!response?.ok) {
+    showStatus(t("actionFailed"));
     return;
   }
-  await send({ type: "restore", reminder });
+  showToast(t("doneToast", reminder.subject || t("noSubject")), response.before);
   await load();
+}
+
+async function remove(reminder) {
+  const response = await send({ type: "remove", id: reminder.id });
+  showToast(t("removedToast"), response?.before);
+  await load();
+}
+
+async function undo() {
+  const reminders = state.undo;
+  hideToast();
+  if (!reminders) {
+    return;
+  }
+  await send({ type: "restore", reminders });
+  await load();
+}
+
+async function showAll() {
+  await send({ type: "openList" });
+  window.close();
 }
 
 async function init() {
   I18n.localize();
-  $("undo").addEventListener("click", undoRemove);
+  snoozeMenu = SnoozeMenu.attach({ form: $("picker"), onSnooze: choice => snooze(state.snoozeFor, choice) });
+  $("undo").addEventListener("click", undo);
+  $("show-all").addEventListener("click", showAll);
+  // Escape closes the calendar, then the Snooze menu, then the popup.
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !event.defaultPrevented && state.snoozeFor) {
+      event.preventDefault();
+      toggleSnooze(state.snoozeFor);
+    }
+  });
   try {
     await load();
   } catch (e) {

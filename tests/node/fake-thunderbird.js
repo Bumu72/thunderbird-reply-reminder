@@ -209,6 +209,12 @@ function loadBackground({
   const labels = {};
   const titles = {};
   const opened = [];
+  // Tabs the add-on opened or switched to, windows it focused, and what it told its pages.
+  const createdTabs = [];
+  const updatedTabs = [];
+  const updatedWindows = [];
+  const pageMessages = [];
+  let nextTab = 100;
   const store = mailStore(mail, identities);
   const tagList = structuredClone(tags);
   const badge = { text: undefined, color: undefined, textColor: undefined, title: undefined };
@@ -367,11 +373,42 @@ function loadBackground({
         }
         removedWindows.push(id);
       },
+      update: async (id, props) => {
+        if (!openWindows.has(id)) {
+          throw new Error(`Invalid window ID: ${id}`);
+        }
+        Object.assign(openWindows.get(id), structuredClone(props));
+        updatedWindows.push({ id, ...structuredClone(props) });
+        return structuredClone(openWindows.get(id));
+      },
     },
     compose: { onAfterSend: event() },
-    tabs: { onRemoved: event(), query: async () => structuredClone(tabs) },
+    tabs: {
+      onRemoved: event(),
+      query: async () => structuredClone(tabs),
+      create: async props => {
+        const tab = { id: nextTab++, type: "content", windowId: 1, active: true, ...structuredClone(props) };
+        tabs.push(tab);
+        createdTabs.push(structuredClone(tab));
+        return structuredClone(tab);
+      },
+      update: async (id, props) => {
+        const tab = tabs.find(x => x.id === id);
+        if (!tab) {
+          throw new Error(`Invalid tab ID: ${id}`);
+        }
+        Object.assign(tab, structuredClone(props));
+        updatedTabs.push({ id, ...structuredClone(props) });
+        return structuredClone(tab);
+      },
+    },
     runtime: {
       onMessage: event(),
+      // Messages to the add-on's pages. None is open, as Thunderbird says.
+      sendMessage: async message => {
+        pageMessages.push(structuredClone(message));
+        throw new Error("Could not establish connection. Receiving end does not exist.");
+      },
       onStartup: event(),
       onInstalled: event(),
       getURL: file => `moz-extension://reply-reminder/${file}`,
@@ -433,6 +470,17 @@ function loadBackground({
     menu,
     createdWindows,
     removedWindows,
+    createdTabs,
+    updatedTabs,
+    updatedWindows,
+    pageMessages,
+    /** Closes a tab, as when you click its ×. */
+    closeTab: id => {
+      const at = tabs.findIndex(x => x.id === id);
+      if (at >= 0) {
+        tabs.splice(at, 1);
+      }
+    },
   };
 }
 
