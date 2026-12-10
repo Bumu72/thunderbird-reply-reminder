@@ -252,5 +252,125 @@
   "undo": {
     "message": "Undo",
     "description": "Brings back the reminder you just removed."
+  },
+
+  "remindersTitleDue": {
+    "message": "Emails waiting for a reply · $COUNT$ due",
+    "description": "Tooltip of the Reminders button when reminders are due.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" }
+    }
+  },
+  "dueBouncedWhen": {
+    "message": "Couldn't be delivered · sent $SENT$",
+    "description": "Second line of a reminder that is due because the email bounced.",
+    "placeholders": {
+      "sent": { "content": "$1", "example": "Mon 7 Dec" }
+    }
+  },
+  "bouncedTo": {
+    "message": "A delivery report says it couldn't be delivered to $WHO$.",
+    "description": "Hint on a reminder whose email bounced, for some recipients.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Anna Weber <anna.weber@example.com>" }
+    }
+  },
+  "bouncedUnknown": {
+    "message": "A delivery report says it couldn't be delivered.",
+    "description": "Hint on a reminder whose email bounced, when the report doesn't say for whom."
+  },
+  "wroteSeparately": {
+    "message": "$WHO$ wrote to you separately on $DATE$: “$SUBJECT$”",
+    "description": "Hint on a reminder: a recipient sent you an email that isn't a reply to yours.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu <elena.popescu@example.com>" },
+      "date": { "content": "$2", "example": "Tue 8 Dec" },
+      "subject": { "content": "$3", "example": "New phone number" }
+    }
+  },
+  "wroteSeparatelyNoSubject": {
+    "message": "$WHO$ wrote to you separately on $DATE$.",
+    "description": "Like wroteSeparately, for an email without a subject.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu <elena.popescu@example.com>" },
+      "date": { "content": "$2", "example": "Tue 8 Dec" }
+    }
+  },
+  "autoReplyIgnored": {
+    "message": "auto-reply ignored",
+    "description": "Added to a reminder's line when an out-of-office or other automatic reply came in. It doesn't count as a reply."
+  },
+  "listAnd": {
+    "message": "$FIRST$ and $LAST$",
+    "description": "Joins the last two people in a list.",
+    "placeholders": {
+      "first": { "content": "$1", "example": "Anna Weber <anna.weber@example.com>" },
+      "last": { "content": "$2", "example": "Sofia Marin <sofia.marin@example.com>" }
+    }
+  },
+
+  "tagNoReply": {
+    "message": "No reply",
+    "description": "Name of the tag put on your email when its reminder is due."
+  },
+  "tagWaiting": {
+    "message": "Waiting for reply",
+    "description": "Name of the optional tag put on your email while its reminder is waiting."
+  },
+
+  "whoAndMore": {
+    "message": "$WHO$ and $COUNT$ more",
+    "description": "In a notification: the first recipient and how many others.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu" },
+      "count": { "content": "$2", "example": "2" }
+    }
+  },
+  "notifyNoReply": {
+    "message": "No reply from $WHO$",
+    "description": "Title of the notification when one reminder is due.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu" }
+    }
+  },
+  "notifyBounced": {
+    "message": "Couldn't be delivered to $WHO$",
+    "description": "Title of the notification when an email bounced.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu" }
+    }
+  },
+  "notifyMany": {
+    "message": "$COUNT$ emails without a reply",
+    "description": "Title of the notification when several reminders are due at once.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "notifySentTo": {
+    "message": "Sent $SENT$ to $EMAIL$.",
+    "description": "Line of the notification: when the email went out, and to which address.",
+    "placeholders": {
+      "sent": { "content": "$1", "example": "Mon 7 Dec" },
+      "email": { "content": "$2", "example": "elena.popescu@example.com" }
+    }
+  },
+  "notifySent": {
+    "message": "Sent $SENT$.",
+    "description": "Line of the notification: when the email went out.",
+    "placeholders": {
+      "sent": { "content": "$1", "example": "Mon 7 Dec" }
+    }
+  },
+  "notifyMore": {
+    "message": "and $COUNT$ more",
+    "description": "Last subject line of the notification for several reminders.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" }
+    }
+  },
+  "notifyClick": {
+    "message": "Click to see your reminders.",
+    "description": "Last line of the notification."
   }
 }

@@ -82,8 +82,9 @@ actually goes out.
 - A reply in the same conversation from anyone but you clears the reminder,
   silently. One reply is enough. Thunderbird marks a reply with a reference to
   your email, and that reference is what the add-on looks for.
-- If a recipient writes to you in a separate email (not a reply), the reminder
-  stays and says so: "Elena wrote to you separately on Tue, Dec 8".
+- If a recipient writes to you in a separate email (a new email, not a reply
+  to anything), the reminder stays and says so: "Elena wrote to you separately
+  on Tue, Dec 8".
 - Out-of-office and other automatic replies don't count. They're recognised by
   their standard headers and by their subject in English, German, Italian,
   Spanish and Romanian. The full list shows "auto-reply ignored".

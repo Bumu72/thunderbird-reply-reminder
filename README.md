@@ -7,9 +7,11 @@ Made by [bumu.studio](https://bumu.studio), built with
 [Claude Code](https://claude.com/claude-code). A companion to
 [Schedule Send](https://github.com/Bumu72/thunderbird-schedule-send).
 
-> **Work in progress.** This is step 1 of 6 (see [PLAN.md](PLAN.md)). You can
-> set reminders and see them in the Reminders list, but nothing notices
-> replies or reminds you yet: that comes in step 2.
+> **Work in progress.** This is step 2 of 6 (see [PLAN.md](PLAN.md)). Replies
+> are noticed, and reminders become due when nobody replies. Still to come:
+> reminders on emails you already sent (step 3); Snooze, Done, Write
+> follow-up, the full list and the settings page (step 4); working with
+> Schedule Send (step 5).
 
 ## Install
 
@@ -46,18 +48,65 @@ Click **Reminders** in the main window to see your reminders: what's due, and
 what's still waiting for a reply. Click one to open your email; click × to
 remove it (with Undo).
 
+## When someone replies, or nobody does
+
+A reply from anyone but you clears the reminder, silently, in whichever folder
+it lands. Thunderbird marks a reply with a reference to your email, and that's
+what the add-on looks for. These don't count as replies:
+
+- out-of-office and other automatic replies, recognised by their standard
+  headers and by their subject in English, German, Italian, Spanish and
+  Romanian. The reminder says "auto-reply ignored";
+- read receipts and delivery reports;
+- your own emails in the conversation.
+
+If a recipient sends you a new email instead of replying, the reminder stays
+and says so: "Elena Popescu wrote to you separately on Tue 8 Dec".
+
+When the time comes and nobody has replied, the reminder becomes **due**:
+
+- the **Reminders** button shows how many are due;
+- your sent email gets the tag **No reply**;
+- a notification, if you turn it on (off by default; the settings page comes
+  in step 4).
+
+Just before that, the add-on searches all folders once more, so a reply you
+already read on your phone still counts. If your email bounces, the reminder
+becomes due right away and says for which address. A reply that arrives after
+the reminder became due removes it, and the tag, silently.
+
+**Replies in other folders:** if your mail server files emails into folders
+other than the Inbox, Thunderbird has to check those folders for new mail. In
+each folder's **Properties**, tick "When getting new messages for this
+account, always check this folder", or set
+`mail.check_all_imap_folders_for_new` to `true` in **Settings → General →
+Config Editor** to check all folders. Without it, a reply in such a folder is
+still found by the last search before the reminder becomes due, as long as
+Thunderbird has looked into the folder by then.
+
 ## Privacy
 
 - Reminders are kept by Thunderbird on this computer. The add-on makes no
   network requests and collects no data.
 - Nothing is added to the emails you send: no text, no hidden header.
+- To recognise replies, it reads the headers of new emails. It only reads a
+  whole email when that email is a delivery report, to see which email
+  bounced.
+- The tags **No reply** and **Waiting for reply** are kept on your emails like
+  any other tag. With IMAP your mail server stores them too, where only your
+  own mail apps see them.
 
 ## Permissions
 
 | Permission | Why |
 | --- | --- |
+| `accountsRead` | Know which emails are yours (your identities), and watch all folders for replies. |
+| `alarms` | Wake up when a reminder is due. |
 | `compose` | Know when you send an email that has a reminder, and which email it was. |
-| `messagesRead` | Find your sent email (also when it waits in the Outbox), and open it from the Reminders list. |
+| `messagesRead` | Recognise replies, find your sent email (also when it waits in the Outbox), and open it from the Reminders list. |
+| `messagesTags`, `messagesTagsList` | Create the No reply and Waiting for reply tags. |
+| `messagesUpdate` | Put those tags on your sent email, and take them off again. |
+| `notifications` | The notification when a reminder is due, if you turn it on. |
 | `storage` | Keep your reminders. |
 
 Later steps add a few more, each explained in [PLAN.md](PLAN.md).
@@ -66,13 +115,15 @@ Later steps add a few more, each explained in [PLAN.md](PLAN.md).
 
 ```
 manifest.json        add-on manifest (Manifest V3)
-background/          keeps reminders (store.js) and notices sent emails (background.js)
+background/          keeps reminders (store.js), recognises replies (replies.js), and notices
+                     sent emails, new mail and due reminders (background.js)
 compose/             the Remind popup in the compose window
 reminders/           the Reminders popup in the main window
 shared/              dates and times, the date & time picker, settings, texts, popup styles
 _locales/en/         every text the add-on shows, ready for translation
 icons/               the bell (light or dark by itself) and add-on icons (addon.svg is the source of the PNGs)
 tests/               automated tests (see tests/README.md)
+DEVELOPMENT.md       notes for developers: Thunderbird quirks the code works around
 build.sh             builds dist/reply-reminder-<version>.xpi
 PLAN.md              what version 1 does, and the steps to get there
 ```

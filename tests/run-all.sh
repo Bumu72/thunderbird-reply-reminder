@@ -19,12 +19,15 @@ run() {
 }
 
 run "dates, working days and settings" node node/time.test.js
+run "recognising replies" node node/replies.test.js
 run "background (fake Thunderbird)" node node/background.test.js
+run "watching mail and due reminders (fake Thunderbird)" node node/watch.test.js
 run "Remind popup" node node/compose-popup.test.js
 run "Reminders popup" node node/reminders-popup.test.js
 
 if [ "${1:-}" != "--quick" ]; then
   run "Thunderbird: setting reminders and sending" python3 -u thunderbird/test_compose.py
+  run "Thunderbird: replies, bounces and due reminders" python3 -u thunderbird/test_replies.py
 fi
 
 echo

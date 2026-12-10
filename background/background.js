@@ -2,10 +2,12 @@
  * listens to and may unload it in between, so everything it needs is kept in
  * storage, never only in memory. */
 "use strict";
-/* global ReminderTime, ReminderSettings, ReminderStore, I18n */
+/* global ReminderTime, ReminderSettings, ReminderStore, ReplyCheck, I18n */
 
 const T = ReminderTime;
 const { t } = I18n;
+
+const MINUTE = 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // Reminders set while writing an email wait here until the email is sent: one
@@ -128,7 +130,7 @@ async function recordSent(tab, info) {
   const sentAt = Date.now();
   // The copy's recipients are the ones that were really used: address book
   // lists are already replaced by their members.
-  await ReminderStore.add({
+  return ReminderStore.add({
     id: crypto.randomUUID(),
     messageId,
     subject: details.subject ?? copy?.subject ?? "",
@@ -143,11 +145,14 @@ async function recordSent(tab, info) {
     mode: info.mode,
     status: "waiting",
     createdAt: sentAt,
+    copyFolderId: copy?.folder?.id ?? null,
   });
 }
 
 messenger.compose.onAfterSend.addListener((tab, info) =>
-  serial(() => recordSent(tab, info)).catch(e => console.error("Reply Reminder: could not save the reminder", e))
+  serial(() => recordSent(tab, info))
+    .then(reminder => reminder && job(() => changed([reminder])))
+    .catch(e => console.error("Reply Reminder: could not save the reminder", e))
 );
 
 messenger.tabs.onRemoved.addListener(tabId =>
@@ -159,6 +164,549 @@ messenger.tabs.onRemoved.addListener(tabId =>
     await dropClosedWindows();
   }).catch(e => console.error("Reply Reminder: could not tidy up after a closed window", e))
 );
+
+// ---------------------------------------------------------------------------
+// Background work on reminders (new mail, due reminders, tags) runs one job at
+// a time, so a reply and a due time can't both change the same reminder.
+
+let work = Promise.resolve();
+function job(fn) {
+  const run = work.then(fn);
+  work = run.catch(() => {});
+  return run;
+}
+
+// Emails in these folders are never replies to you.
+const SKIP_FOLDERS = ["drafts", "templates", "outbox", "junk", "sent"];
+// The most emails one search looks at.
+const SEARCH_LIMIT = 200;
+// A page of search results that takes longer than this is given up, so a
+// search that never finishes can't hold up everything else.
+const SEARCH_PAGE_TIMEOUT_MS = 2 * MINUTE;
+// Replies can carry a date a little before yours, if a clock is wrong.
+const CLOCK_SLACK_MS = 24 * 60 * MINUTE;
+
+const skipFolder = folder => (folder?.specialUse || []).some(use => SKIP_FOLDERS.includes(use));
+const isOutbox = folder => (folder?.specialUse || []).includes("outbox");
+const sameAddress = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
+const everyone = reminder => [...(reminder.to || []), ...(reminder.cc || []), ...(reminder.bcc || [])];
+const timeOf = message => {
+  const time = message?.date ? new Date(message.date).getTime() : NaN;
+  return Number.isFinite(time) ? time : Date.now();
+};
+
+/** Your addresses, from all your identities. */
+async function myAddresses() {
+  try {
+    const identities = await messenger.identities.list();
+    return new Set(identities.map(identity => String(identity.email || "").toLowerCase()).filter(Boolean));
+  } catch (e) {
+    console.error("Reply Reminder: could not read your identities", e);
+    return new Set();
+  }
+}
+
+/** The sender of an email as { name, email }. */
+async function senderOf(message) {
+  const [person] = await parseAddresses(message?.author);
+  return person ?? null;
+}
+
+async function headersOf(message) {
+  try {
+    return await messenger.messages.getHeaders(message.id);
+  } catch (e) {
+    console.warn("Reply Reminder: could not read an email's headers", e);
+    return null;
+  }
+}
+
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("Thunderbird took too long to search")), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Up to `limit` emails found by messages.query. */
+async function search(queryInfo, limit = SEARCH_LIMIT) {
+  const found = [];
+  let page = await withTimeout(messenger.messages.query(queryInfo), SEARCH_PAGE_TIMEOUT_MS);
+  while (page) {
+    found.push(...(page.messages || []));
+    if (!page.id) {
+      break;
+    }
+    if (found.length >= limit) {
+      await messenger.messages.abortList(page.id).catch(() => {});
+      break;
+    }
+    page = await withTimeout(messenger.messages.continueList(page.id), SEARCH_PAGE_TIMEOUT_MS);
+  }
+  return found.slice(0, limit);
+}
+
+/**
+ * What one round of work found out, and the reminders it's about. Keeps the
+ * list of active reminders up to date as they change.
+ */
+function workRound(reminders, settings, mine) {
+  const active = new Map(reminders.map(r => [r.id, r]));
+  return {
+    settings,
+    mine,
+    changes: [],
+    newlyDue: [],
+    get reminders() {
+      return [...active.values()];
+    },
+    record(reminder) {
+      if (!reminder) {
+        return;
+      }
+      if (ReminderStore.isActive(reminder)) {
+        active.set(reminder.id, reminder);
+      } else {
+        active.delete(reminder.id);
+      }
+      this.changes.push(reminder);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Replies, automatic replies and bounces
+
+async function markReplied(reminder, from, at, round) {
+  const reply = await ReminderStore.update(
+    reminder.id,
+    { status: "replied", repliedAt: at, replyFrom: { name: from.name || "", email: from.email } },
+    ReminderStore.isActive
+  );
+  round.record(reply);
+}
+
+async function markBounced(reminder, recipients, at, round) {
+  const bounced = { at, recipients };
+  const makeDue = round.settings.bounceDue && reminder.status === "waiting";
+  const changes = makeDue ? { bounced, status: "due", dueSince: Date.now(), reason: "bounced" } : { bounced };
+  const result = await ReminderStore.update(reminder.id, changes, ReminderStore.isActive);
+  round.record(result);
+  if (result && makeDue) {
+    round.newlyDue.push(result);
+  }
+}
+
+async function noteOn(reminder, changes, round) {
+  round.record(await ReminderStore.update(reminder.id, changes, ReminderStore.isActive));
+}
+
+/** A delivery report: if it's about one of your emails and says delivery failed. */
+async function checkReport(message, headers, round) {
+  let raw;
+  try {
+    raw = await messenger.messages.getRaw(message.id, { data_format: "BinaryString" });
+  } catch (e) {
+    console.warn("Reply Reminder: could not read a delivery report", e);
+    return;
+  }
+  const failure = ReplyCheck.reportFailure(headers, raw);
+  if (!failure) {
+    return;
+  }
+  for (const reminder of round.reminders.filter(r => ReplyCheck.mentions(raw, r.messageId))) {
+    await markBounced(reminder, failure.recipients, timeOf(message), round);
+  }
+}
+
+/** One new email: a reply to one of yours, an automatic reply, a bounce, or news from someone you're waiting for. */
+async function checkMessage(message, round) {
+  if (message.junk || skipFolder(message.folder)) {
+    return;
+  }
+  const from = await senderOf(message);
+  if (!from || round.mine.has(from.email.toLowerCase())) {
+    return;
+  }
+  const headers = await headersOf(message);
+  if (!headers) {
+    return;
+  }
+  const kind = ReplyCheck.kind(headers);
+  if (kind === "receipt") {
+    return;
+  }
+  if (kind === "report") {
+    await checkReport(message, headers, round);
+    return;
+  }
+  const at = timeOf(message);
+  const refs = ReplyCheck.referencedIds(headers);
+  for (const reminder of round.reminders.filter(r => refs.has(r.messageId))) {
+    const verdict = ReplyCheck.classify(headers, reminder.subject);
+    if (verdict === "reply") {
+      await markReplied(reminder, from, at, round);
+    } else if (verdict === "automatic") {
+      await noteOn(reminder, { autoReply: { name: from.name || "", email: from.email, at } }, round);
+    }
+  }
+  // A new email (not a reply to anything) from someone you're waiting for.
+  // Replies in other conversations aren't noted: with people you write to
+  // often, they'd be on every reminder.
+  if (kind !== "email" || refs.size || ReplyCheck.classify(headers, "") !== "reply") {
+    return;
+  }
+  for (const reminder of round.reminders) {
+    const person = everyone(reminder).find(p => sameAddress(p.email, from.email));
+    if (person && at >= reminder.sentAt) {
+      const separately = { name: from.name || person.name || "", email: from.email, at, subject: message.subject || "" };
+      await noteOn(reminder, { separately }, round);
+    }
+  }
+}
+
+async function checkNewMail(folder, list) {
+  const reminders = await ReminderStore.active();
+  if (!reminders.length || skipFolder(folder)) {
+    if (list?.id) {
+      await messenger.messages.abortList(list.id).catch(() => {});
+    }
+    return;
+  }
+  const round = workRound(reminders, await loadSettings(), await myAddresses());
+  let page = list;
+  while (page) {
+    for (const message of page.messages || []) {
+      if (!round.reminders.length) {
+        break;
+      }
+      await checkMessage(message, round);
+    }
+    page = page.id && round.reminders.length ? await messenger.messages.continueList(page.id) : null;
+  }
+  await changed(round.changes, round);
+}
+
+// ---------------------------------------------------------------------------
+// Due reminders
+
+/** The last search for a reply in all folders, just before a reminder becomes due. */
+async function findReply(reminder, round) {
+  const base = ReplyCheck.baseSubject(reminder.subject);
+  // Thunderbird searches subjects exactly; without one, search by recipient.
+  const searches = base ? [{ subject: base.slice(0, 60) }] : everyone(reminder).slice(0, 10).map(p => ({ author: p.email }));
+  const since = new Date(reminder.sentAt - CLOCK_SLACK_MS);
+  for (const criteria of searches) {
+    let found = [];
+    try {
+      // Your own emails are skipped below: "fromMe: false" breaks the search
+      // in Thunderbird 153 (see DEVELOPMENT.md).
+      found = await search({ ...criteria, fromDate: since });
+    } catch (e) {
+      console.warn("Reply Reminder: the search for a reply failed", e);
+    }
+    for (const message of found) {
+      if (message.junk || skipFolder(message.folder) || message.headerMessageId === reminder.messageId) {
+        continue;
+      }
+      const from = await senderOf(message);
+      if (!from || round.mine.has(from.email.toLowerCase())) {
+        continue;
+      }
+      const headers = await headersOf(message);
+      if (!headers || !ReplyCheck.referencedIds(headers).has(reminder.messageId)) {
+        continue;
+      }
+      const verdict = ReplyCheck.classify(headers, reminder.subject);
+      if (verdict === "reply") {
+        return { from, at: timeOf(message) };
+      }
+      if (verdict === "automatic" && !reminder.autoReply) {
+        await noteOn(reminder, { autoReply: { name: from.name || "", email: from.email, at: timeOf(message) } }, round);
+      }
+    }
+  }
+  return null;
+}
+
+async function processDue() {
+  const now = Date.now();
+  const reminders = await ReminderStore.active();
+  const overdue = reminders.filter(r => r.status === "waiting" && r.dueAt <= now);
+  if (overdue.length) {
+    // Thunderbird may stop the background page before this is done; this
+    // alarm brings it back to finish. The right alarm replaces it at the end.
+    await messenger.alarms.create(NEXT_ALARM, { when: now + MINUTE });
+  }
+  const round = workRound(reminders, await loadSettings(), overdue.length ? await myAddresses() : new Set());
+  for (const reminder of overdue) {
+    const reply = await findReply(reminder, round);
+    if (reply) {
+      await markReplied(reminder, reply.from, reply.at, round);
+      continue;
+    }
+    const due = await ReminderStore.update(
+      reminder.id,
+      { status: "due", dueSince: reminder.dueAt, reason: "time" },
+      current => current.status === "waiting" && current.dueAt <= now
+    );
+    round.record(due);
+    if (due) {
+      round.newlyDue.push(due);
+    }
+  }
+  await changed(round.changes, round);
+}
+
+// ---------------------------------------------------------------------------
+// Tags on your sent email
+
+const TAGS = {
+  noReply: { key: "rr_noreply", text: "tagNoReply", color: "#D97706" },
+  waiting: { key: "rr_waiting", text: "tagWaiting", color: "#64748B" },
+};
+
+/**
+ * The keys of the add-on's tags: { noReply, waiting }, null for one that
+ * doesn't exist. The tags in `create` are made if they're missing.
+ */
+async function tagKeys(create = []) {
+  const stored = (await messenger.storage.local.get("tagKeys")).tagKeys || {};
+  const tags = await messenger.messages.tags.list();
+  const exists = key => !!key && tags.some(tag => tag.key === key);
+  const keys = {};
+  let changedKeys = false;
+  for (const [which, spec] of Object.entries(TAGS)) {
+    let key = exists(stored[which]) ? stored[which] : exists(spec.key) ? spec.key : null;
+    if (!key && create.includes(which)) {
+      // A tag of yours with the same name is used as it is.
+      const name = t(spec.text);
+      key = tags.find(tag => tag.tag.toLowerCase() === name.toLowerCase())?.key ?? null;
+      if (!key) {
+        const made = await messenger.messages.tags.create(spec.key, name, spec.color);
+        key = typeof made === "string" && made ? made : spec.key;
+      }
+    }
+    keys[which] = key;
+    if (key && key !== stored[which]) {
+      changedKeys = true;
+    }
+  }
+  if (changedKeys) {
+    await messenger.storage.local.set({ tagKeys: { ...stored, ...Object.fromEntries(Object.entries(keys).filter(([, key]) => key)) } });
+  }
+  return keys;
+}
+
+/** Your copies of the email: where it was last found, else anywhere. */
+async function findCopies(reminder) {
+  if (reminder.copyFolderId) {
+    try {
+      const found = await search({ headerMessageId: reminder.messageId, folderId: reminder.copyFolderId }, 10);
+      if (found.length) {
+        return found;
+      }
+    } catch (e) {
+      // The folder is gone.
+    }
+  }
+  const found = await search({ headerMessageId: reminder.messageId }, 10);
+  const home = found.find(copy => copy.folder?.id && !isOutbox(copy.folder));
+  if (home && home.folder.id !== reminder.copyFolderId && ReminderStore.isActive(reminder)) {
+    await ReminderStore.update(reminder.id, { copyFolderId: home.folder.id });
+  }
+  return found;
+}
+
+/**
+ * Puts the right tag on your copies of the email: "No reply" when due,
+ * "Waiting for reply" while waiting (if turned on), none otherwise.
+ */
+async function syncTags(reminder, settings) {
+  const want = [];
+  if (reminder.status === "due" && settings.tagNoReply) {
+    want.push("noReply");
+  }
+  if (reminder.status === "waiting" && settings.tagWaiting) {
+    want.push("waiting");
+  }
+  if (!want.length && !reminder.tagged) {
+    return; // Never tagged: nothing to take off.
+  }
+  try {
+    const keys = await tagKeys(want);
+    const ours = Object.values(keys).filter(Boolean);
+    const wanted = want.map(which => keys[which]).filter(Boolean);
+    const copies = ours.length ? await findCopies(reminder) : [];
+    for (const copy of copies) {
+      const current = copy.tags || [];
+      const next = [...new Set([...current.filter(key => !ours.includes(key)), ...wanted])];
+      if (next.length !== current.length || next.some(key => !current.includes(key))) {
+        await messenger.messages.update(copy.id, { tags: next });
+      }
+    }
+    // An email waiting in the Outbox loses its tags when it goes out, so it
+    // only counts once the copy in Sent has them.
+    if (wanted.length && !reminder.tagged && copies.some(copy => !isOutbox(copy.folder))) {
+      await ReminderStore.update(reminder.id, { tagged: true }, ReminderStore.isActive);
+    }
+  } catch (e) {
+    console.error("Reply Reminder: could not update the tags", e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The count on the Reminders button, the next alarm, the notification
+
+const NEXT_ALARM = "next-due";
+const CHECK_ALARM = "check";
+const CHECK_MINUTES = 30;
+const BADGE_COLOR = "#B45309";
+const NOTIFICATION = "due";
+
+async function showCount(reminders, settings) {
+  const due = reminders.filter(r => r.status === "due").length;
+  try {
+    await messenger.action.setBadgeText({ text: settings.badge && due ? String(due) : "" });
+    await messenger.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
+    await messenger.action.setBadgeTextColor?.({ color: "#FFFFFF" });
+    await messenger.action.setTitle({ title: due ? t("remindersTitleDue", due) : null });
+  } catch (e) {
+    console.warn("Reply Reminder: could not update the Reminders button", e);
+  }
+}
+
+async function scheduleNext(reminders) {
+  const waiting = reminders.filter(r => r.status === "waiting");
+  if (!waiting.length) {
+    await messenger.alarms.clear(NEXT_ALARM);
+    return;
+  }
+  const when = Math.min(...waiting.map(r => r.dueAt));
+  await messenger.alarms.create(NEXT_ALARM, { when: Math.max(when, Date.now() + 1000) });
+}
+
+/** "Elena Popescu", "elena@example.com", or "Elena Popescu and 2 more". */
+function whoLabel(reminder) {
+  const people = everyone(reminder);
+  if (!people.length) {
+    return "";
+  }
+  const first = people[0].name || people[0].email;
+  return people.length === 1 ? first : t("whoAndMore", first, people.length - 1);
+}
+
+async function notify(reminders, settings) {
+  if (!settings.notify || !reminders.length) {
+    return;
+  }
+  let title;
+  const lines = [];
+  if (reminders.length === 1) {
+    const [r] = reminders;
+    const who = whoLabel(r);
+    title = r.reason === "bounced" ? t("notifyBounced", who) : t("notifyNoReply", who);
+    lines.push(`“${r.subject || t("noSubject")}”`);
+    const first = everyone(r)[0];
+    const sent = T.formatDayDate(new Date(r.sentAt));
+    lines.push(first?.name ? t("notifySentTo", sent, first.email) : t("notifySent", sent));
+  } else {
+    title = t("notifyMany", reminders.length);
+    for (const r of reminders.slice(0, 3)) {
+      lines.push(`“${r.subject || t("noSubject")}”`);
+    }
+    if (reminders.length > 3) {
+      lines.push(t("notifyMore", reminders.length - 3));
+    }
+  }
+  lines.push(t("notifyClick"));
+  try {
+    await messenger.notifications.create(NOTIFICATION, {
+      type: "basic",
+      iconUrl: messenger.runtime.getURL("icons/addon-64.png"),
+      title,
+      message: lines.join("\n"),
+    });
+    await messenger.storage.session.set({ notified: reminders.map(r => r.id) });
+  } catch (e) {
+    console.error("Reply Reminder: could not show the notification", e);
+  }
+}
+
+/** Clicking the notification opens the Reminders popup, or else the email. */
+async function openFromNotification(id) {
+  if (id !== NOTIFICATION) {
+    return;
+  }
+  try {
+    if (await messenger.action.openPopup()) {
+      return;
+    }
+  } catch (e) {
+    // The Reminders button isn't in the toolbar.
+  }
+  const { notified } = await messenger.storage.session.get("notified");
+  const reminder = notified?.length ? await ReminderStore.get(notified[0]) : null;
+  if (reminder) {
+    await messenger.messageDisplay.open({ headerMessageId: reminder.messageId }).catch(() => {});
+  }
+}
+
+/**
+ * After reminders changed: their tags, the count, the next alarm, and a
+ * notification for the ones that just became due.
+ */
+async function changed(reminders, round = null) {
+  const settings = round?.settings ?? (await loadSettings());
+  const latest = new Map();
+  for (const reminder of reminders) {
+    latest.set(reminder.id, reminder);
+  }
+  for (const reminder of latest.values()) {
+    await syncTags(reminder, settings);
+  }
+  const active = await ReminderStore.active();
+  await showCount(active, settings);
+  await scheduleNext(active);
+  await notify((round?.newlyDue ?? []).filter(r => latest.get(r.id)?.status === "due"), settings);
+}
+
+/** The regular check: due reminders, and tags that couldn't be set yet. */
+async function regularCheck() {
+  await processDue();
+  const settings = await loadSettings();
+  if (settings.tagWaiting) {
+    const untagged = (await ReminderStore.active()).filter(r => r.status === "waiting" && !r.tagged).slice(0, 5);
+    if (untagged.length) {
+      await changed(untagged);
+    }
+  }
+}
+
+async function startUp() {
+  await messenger.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_MINUTES });
+  await regularCheck();
+}
+
+messenger.messages.onNewMailReceived.addListener(
+  (folder, list) => job(() => checkNewMail(folder, list)).catch(e => console.error("Reply Reminder: could not check new mail", e)),
+  true
+);
+
+messenger.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === NEXT_ALARM || alarm.name === CHECK_ALARM) {
+    return job(regularCheck).catch(e => console.error("Reply Reminder: the check for due reminders failed", e));
+  }
+  return undefined;
+});
+
+messenger.notifications.onClicked.addListener(id =>
+  openFromNotification(id).catch(e => console.error("Reply Reminder: could not open the reminders", e))
+);
+
+messenger.runtime.onStartup.addListener(() => job(startUp).catch(e => console.error("Reply Reminder: start-up failed", e)));
+messenger.runtime.onInstalled.addListener(() => job(startUp).catch(e => console.error("Reply Reminder: start-up failed", e)));
 
 // ---------------------------------------------------------------------------
 // Requests from the popups
@@ -206,8 +754,13 @@ const HANDLERS = {
     });
   },
 
-  // The Reminders popup opens.
+  // The Reminders popup opens. Anything that has just become due is made due
+  // first, so the popup never shows it as still waiting.
   async list() {
+    const now = Date.now();
+    if ((await ReminderStore.active()).some(r => r.status === "waiting" && r.dueAt <= now)) {
+      await job(processDue);
+    }
     const settings = await loadSettings();
     return { reminders: await ReminderStore.active(), settings };
   },
@@ -225,18 +778,27 @@ const HANDLERS = {
     }
   },
 
-  async remove({ id }) {
-    await ReminderStore.remove(id);
-    return { ok: true };
+  remove({ id }) {
+    return job(async () => {
+      const reminder = await ReminderStore.get(id);
+      if (reminder) {
+        await ReminderStore.remove(id);
+        await changed([{ ...reminder, status: "removed" }]);
+      }
+      return { ok: true };
+    });
   },
 
   // Undo in the Reminders popup: the reminder as it was before it was removed.
-  async restore({ reminder }) {
+  restore({ reminder }) {
     if (typeof reminder?.id !== "string" || typeof reminder.messageId !== "string" || !ReminderStore.isActive(reminder)) {
       return { ok: false };
     }
-    await ReminderStore.add(reminder);
-    return { ok: true };
+    return job(async () => {
+      await ReminderStore.add(reminder);
+      await changed([reminder]);
+      return { ok: true };
+    });
   },
 };
 

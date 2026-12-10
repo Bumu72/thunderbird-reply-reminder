@@ -148,5 +148,12 @@ check("normalize time", odd.time === "09:00");
 check("normalize: only false turns working days off", odd.workingDaysOnly === true);
 check("normalize: only true turns test mode on", odd.testMode === false);
 check("normalize: no choices left gives the defaults", S.normalize({ choices: [] }).choices.length === 5);
+check(
+  "defaults when due: count, No reply tag, bounce right away on; notification and Waiting tag off",
+  defaults.badge && defaults.tagNoReply && defaults.bounceDue && !defaults.notify && !defaults.tagWaiting
+);
+const flipped = S.normalize({ badge: 0, tagNoReply: "no", notify: "yes", tagWaiting: 1, bounceDue: false });
+check("only false turns an 'on' setting off", flipped.badge && flipped.tagNoReply && !flipped.bounceDue);
+check("only true turns an 'off' setting on", !flipped.notify && !flipped.tagWaiting);
 
 console.log(`all ${n} checks passed`);

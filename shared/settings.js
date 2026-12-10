@@ -22,6 +22,15 @@ var ReminderSettings = (() => {
     // Date and time formats (null: follow Thunderbird's language).
     dateFormat: null,
     timeFormat: null,
+    // When a reminder is due: the count on the Reminders button, the "No
+    // reply" tag on your email, and a notification.
+    badge: true,
+    tagNoReply: true,
+    notify: false,
+    // The "Waiting for reply" tag while waiting.
+    tagWaiting: false,
+    // A bounce makes the reminder due right away.
+    bounceDue: true,
     // Test mode: each day counts as one minute.
     testMode: false,
   });
@@ -34,12 +43,16 @@ var ReminderSettings = (() => {
       .filter(c => c.n >= 1 && c.n <= 99)
       .slice(0, MAX_CHOICES);
     s.choices = choices.length ? choices : DEFAULTS.choices.map(c => ({ ...c }));
-    s.workingDaysOnly = s.workingDaysOnly !== false;
     s.workDays = Array.isArray(s.workDays)
       ? [...new Set(s.workDays.filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
       : [...DEFAULTS.workDays];
     s.time = /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time) ? s.time : DEFAULTS.time;
-    s.testMode = s.testMode === true;
+    // On unless turned off, or off unless turned on, like the defaults.
+    for (const [key, value] of Object.entries(DEFAULTS)) {
+      if (typeof value === "boolean") {
+        s[key] = value ? s[key] !== false : s[key] === true;
+      }
+    }
     return s;
   }
 

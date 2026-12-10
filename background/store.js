@@ -18,6 +18,17 @@
  *   mode        "sendNow", or "sendLater" if it waited in the Outbox
  *   status      "waiting", "due", "replied" or "done"
  *   createdAt   when the reminder was made (ms)
+ *
+ * Added along the way:
+ *   copyFolderId  the folder your copy of the email was last found in
+ *   tagged        one of the add-on's tags was put on your copy
+ *   dueSince      when it became due (ms)
+ *   reason        why it's due: "time", or "bounced"
+ *   bounced       { at, recipients }: a delivery report said it failed
+ *   autoReply     { name, email, at }: the last automatic reply, ignored
+ *   separately    { name, email, at, subject }: a recipient's last email
+ *                 that wasn't a reply to yours
+ *   repliedAt, replyFrom { name, email }: the reply that cleared it
  */
 "use strict";
 
@@ -84,11 +95,14 @@ var ReminderStore = (() => {
     });
   }
 
-  /** Changes some fields of a reminder. Returns the changed reminder, or null. */
-  function update(id, changes) {
+  /**
+   * Changes some fields of a reminder. With `onlyIf`, only when it says yes to
+   * the reminder as it is now. Returns the changed reminder, or null.
+   */
+  function update(id, changes, onlyIf = null) {
     return serial(async () => {
       const current = await get(id);
-      if (!current) {
+      if (!current || (onlyIf && !onlyIf(current))) {
         return null;
       }
       const changed = { ...current, ...changes, id };

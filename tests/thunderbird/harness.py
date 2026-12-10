@@ -53,6 +53,9 @@ results = {}
 result_events = defaultdict(threading.Event)
 next_id = [0]
 instances = {"seen": set(), "latest": None}
+# Which background page took which command: one that Thunderbird stopped
+# right after taking it never answers, so the command is given out again.
+taken = {}
 
 
 class RpcHandler(BaseHTTPRequestHandler):
@@ -84,10 +87,13 @@ class RpcHandler(BaseHTTPRequestHandler):
         if cmd is not None and instances["latest"] != inst:
             commands.put(cmd)
             cmd = None
+        if cmd is not None:
+            taken[cmd["id"]] = inst
         try:
             self._send(cmd)
         except (BrokenPipeError, ConnectionResetError):
             if cmd is not None:
+                taken.pop(cmd["id"], None)
                 commands.put(cmd)
 
     def do_POST(self):
@@ -100,13 +106,30 @@ class RpcHandler(BaseHTTPRequestHandler):
             pass
 
 
+# Thunderbird stops an add-on's background page after 30 idle seconds, and the
+# test channel stops with it. Session sets this to wake it up again, the way
+# an event would.
+wake_background = [None]
+describe_background = [None]
+
+
 def rpc(name, *args, timeout=90):
     next_id[0] += 1
     cid = next_id[0]
     result_events[cid] = threading.Event()
-    commands.put({"id": cid, "name": name, "args": list(args)})
-    if not result_events[cid].wait(timeout):
-        raise TimeoutError(f"rpc {name} timed out")
+    cmd = {"id": cid, "name": name, "args": list(args)}
+    commands.put(cmd)
+    end = time.time() + timeout
+    while not result_events[cid].wait(min(3, max(0, end - time.time()))):
+        if time.time() >= end:
+            state = describe_background[0]() if describe_background[0] else "unknown"
+            raise TimeoutError(f"rpc {name} timed out (background page: {state})")
+        if wake_background[0]:
+            wake_background[0]()
+        if taken.get(cid) not in (None, instances["latest"]):
+            taken.pop(cid, None)
+            commands.put(cmd)
+    taken.pop(cid, None)
     res = results.pop(cid)
     if not res["ok"]:
         raise RuntimeError(f"rpc {name} failed: {res['error']}\n{res.get('stack', '')}")
@@ -147,6 +170,27 @@ def reset_mailbox():
             m.store("1:*", "+FLAGS.SILENT", "(\\Deleted)")
             m.expunge()
     m.logout()
+
+
+def append(folder, raw, seen=False):
+    """Puts an email into an IMAP folder, as a mail server (or its filter) would."""
+    m = imap()
+    typ, data = m.append(folder, "(\\Seen)" if seen else "", imaplib.Time2Internaldate(time.time()), raw)
+    m.logout()
+    return typ == "OK"
+
+
+def imap_flags(folder, message_id):
+    """The IMAP flags and keywords of the emails with this Message-ID in a folder."""
+    m = imap()
+    flags = []
+    if m.select(folder, readonly=True)[0] == "OK":
+        _, ids = m.search(None, "HEADER", "Message-ID", f"<{message_id}>")
+        for num in ids[0].split():
+            _, d = m.fetch(num, "(FLAGS)")
+            flags.append(d[0].decode())
+    m.logout()
+    return " ".join(flags)
 
 
 def message_ids(folder):
@@ -210,13 +254,16 @@ def build_test_xpi(work, path):
 class Session:
     """A test profile, the test channel, the SMTP server and a running Thunderbird."""
 
-    def __init__(self, work):
+    def __init__(self, work, prefs=None):
         self.work = work
         shutil.rmtree(work, ignore_errors=True)
         self.profile = os.path.join(work, "profile")
         os.makedirs(os.path.join(self.profile, "extensions"))
         build_test_xpi(work, os.path.join(self.profile, "extensions", EXT_ID + ".xpi"))
         shutil.copy(os.path.join(HERE, "user.js"), os.path.join(self.profile, "user.js"))
+        with open(os.path.join(self.profile, "user.js"), "a") as f:
+            for name, value in (prefs or {}).items():
+                f.write(f"user_pref({json.dumps(name)}, {json.dumps(value)});\n")
         reset_mailbox()
         self.rpc_server = ThreadingHTTPServer(("127.0.0.1", RPC_PORT), RpcHandler)
         threading.Thread(target=self.rpc_server.serve_forever, daemon=True).start()
@@ -228,11 +275,33 @@ class Session:
         self.m = Marionette(port=MARIONETTE_PORT)
         self.main_window = self.m.handles()[0]
         self.m.switch(self.main_window)
+        self.wakeups = 0
+        wake_background[0] = self.wake_background
+        describe_background[0] = lambda: f"{self.background_state()}, woken {self.wakeups} times, channel {sorted(instances['seen'])[:0] or len(instances['seen'])} instances"
         # The IMAP password, and the folder list.
         self.m.js("""
           const server = MailServices.accounts.getIncomingServer("server3");
           server.password = "secret";
           server.performExpand(null);
+          return true;
+        """)
+
+    def background_state(self):
+        return self.m.js("return WebExtensionPolicy.getByID(arguments[0])?.extension?.backgroundState ?? null;", [EXT_ID])
+
+    def wake_background(self):
+        """Starts the add-on's background page again if Thunderbird stopped it."""
+        if self.background_state() == "stopped":
+            self.wakeups += 1
+            self.m.js("WebExtensionPolicy.getByID(arguments[0]).extension.wakeupBackground(); return true;", [EXT_ID])
+
+    def get_new_mail(self):
+        """What Get Messages does for the IMAP account: checks the Inbox, and
+        every folder if mail.check_all_imap_folders_for_new is on."""
+        return self.m.js("""
+          const server = MailServices.accounts.getIncomingServer("server3");
+          const inbox = server.rootFolder.getFolderWithFlags(Ci.nsMsgFolderFlags.Inbox);
+          server.getNewMessages(inbox, null, null);
           return true;
         """)
 
@@ -314,6 +383,7 @@ class Session:
             self.proc.wait(timeout=20)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+        wake_background[0] = None
         self.smtp.stop()
         self.rpc_server.shutdown()
 

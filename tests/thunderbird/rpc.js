@@ -64,6 +64,19 @@ const RPC_COMMANDS = {
     return true;
   },
   sendResult: async tabId => sendResults[tabId] ?? null,
+  setSettings: async changes => {
+    const { settings } = await messenger.storage.local.get("settings");
+    await messenger.storage.local.set({ settings: { ...(settings || {}), ...changes } });
+    return true;
+  },
+  // Your copies of an email: their folder and tags.
+  copies: async messageId => {
+    const list = await messenger.messages.query({ headerMessageId: messageId, autoPaginationTimeout: 0 });
+    return list.messages.map(m => ({ folder: m.folder.path, specialUse: m.folder.specialUse || [], tags: m.tags }));
+  },
+  tags: async () => messenger.messages.tags.list(),
+  badge: async () => ({ text: await messenger.action.getBadgeText({}), title: await messenger.action.getTitle({}) }),
+  notifications: async () => messenger.notifications.getAll(),
   reminders: async () => ReminderStore.active(),
   allReminders: async () => ReminderStore.all(),
   updateReminder: async (id, changes) => ReminderStore.update(id, changes),
@@ -149,6 +162,8 @@ const RPC_COMMANDS = {
         to: li.querySelector(".rem-to").textContent,
         when: li.querySelector(".rem-when").textContent,
         note: li.querySelector(".rem-note").hidden ? null : li.querySelector(".rem-note").textContent,
+        hints: texts(li, ".rem-hint-text"),
+        due: li.classList.contains("due"),
         removeLabel: li.querySelector(".rem-remove").getAttribute("aria-label"),
       }));
     const out = {

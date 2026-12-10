@@ -37,7 +37,26 @@ const REMINDERS = [
     dueAt: local(2026, 12, 9, 9),
     choice: { n: 2, u: "d" },
     note: "Waiting for the final photo selection",
-    status: "waiting",
+    status: "due",
+    reason: "time",
+    dueSince: local(2026, 12, 9, 9),
+    separately: { name: "Elena Popescu", email: "elena.popescu@example.com", at: local(2026, 12, 8, 17, 5), subject: "New phone number" },
+  },
+  {
+    id: "r-sofia",
+    messageId: "sofia@example.com",
+    subject: "Contract renewal 2027",
+    to: [person("Sofia Marin", "sofia.marin@example.com"), person("Giulia Conti", "giulia.conti@example.com")],
+    cc: [],
+    bcc: [],
+    sentAt: local(2026, 12, 8, 14, 30),
+    dueAt: local(2026, 12, 15, 9),
+    choice: { n: 1, u: "w" },
+    note: "",
+    status: "due",
+    reason: "bounced",
+    dueSince: local(2026, 12, 8, 14, 31),
+    bounced: { at: local(2026, 12, 8, 14, 31), recipients: ["sofia.marin@example.com"] },
   },
   {
     id: "r-carmen",
@@ -51,6 +70,7 @@ const REMINDERS = [
     choice: { n: 3, u: "d" },
     note: "",
     status: "waiting",
+    autoReply: { name: "Carmen Ruiz", email: "carmen.ruiz@example.com", at: local(2026, 12, 9, 9, 41) },
   },
   {
     id: "r-nosubject",
@@ -111,20 +131,34 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   {
     const { ctx, page } = await open(browser);
     check("heading", (await page.textContent("h1")) === "Reminders");
-    check(`due heading ${await page.textContent("#due-heading")}`, (await page.textContent("#due-heading")) === "Due · 1");
+    check(`due heading ${await page.textContent("#due-heading")}`, (await page.textContent("#due-heading")) === "Due · 2");
     check("waiting heading", (await page.textContent("#waiting-heading")) === "Waiting for a reply · 3");
     check("no empty text", (await page.isHidden("#empty")) && (await page.isHidden("#nothing-due")));
 
-    check("due item", (await texts(page, "#due-list .rem-subject")).join() === "Photos for the brochure");
-    check("due item marked", await page.$eval("#due-list .rem", el => el.classList.contains("due")));
-    check("due: name and address", (await page.textContent("#due-list .rem-to")) === "To Elena Popescu <elena.popescu@example.com>");
+    check(`due items, the latest first: ${await texts(page, "#due-list .rem-subject")}`, (await texts(page, "#due-list .rem-subject")).join("|") === "Photos for the brochure|Contract renewal 2027");
+    check("due items marked", (await page.$$eval("#due-list .rem", els => els.every(el => el.classList.contains("due")))));
+    check("due: name and address", (await page.textContent("#due-list .rem:nth-child(1) .rem-to")) === "To Elena Popescu <elena.popescu@example.com>");
     check(`due: when ${await page.textContent("#due-list .rem-when")}`, (await page.textContent("#due-list .rem-when")) === "No reply since Mon 7 Dec · due Wed 9 Dec, 09:00");
     check("due: note", (await page.textContent("#due-list .rem-note")) === "“Waiting for the final photo selection”");
+    const hints = await texts(page, "#due-list .rem-hint");
+    check(
+      `a recipient wrote separately: ${hints[0]}`,
+      hints[0] === "Elena Popescu <elena.popescu@example.com> wrote to you separately on Tue 8 Dec: “New phone number”"
+    );
+    check(`bounced: when ${(await texts(page, "#due-list .rem-when"))[1]}`, (await texts(page, "#due-list .rem-when"))[1] === "Couldn't be delivered · sent Tue 8 Dec");
+    check(
+      `bounced: for whom ${hints[1]}`,
+      hints[1] === "A delivery report says it couldn't be delivered to Sofia Marin <sofia.marin@example.com>."
+    );
 
     const subjects = await texts(page, "#waiting-list .rem-subject");
     check(`waiting, soonest first: ${subjects}`, subjects.join("|") === "Offer for the spring catalogue|Venue booking for March|(no subject)");
     const to = await texts(page, "#waiting-list .rem-to");
-    check(`recipients ${to}`, to.join("|") === "To Anna Weber <anna.weber@example.com> and 2 more|To carmen.ruiz@example.com|To Tomás Ortega <tomas.ortega@example.com>");
+    check(
+      `recipients ${to}`,
+      to.join("|") === "To Anna Weber <anna.weber@example.com> and 2 more|To carmen.ruiz@example.com · auto-reply ignored|To Tomás Ortega <tomas.ortega@example.com>"
+    );
+    check("no hints while nothing happened", (await page.$$("#waiting-list .rem-hint")).length === 0);
     const when = await texts(page, "#waiting-list .rem-when");
     check(`waiting: when ${when[0]}`, when[0] === "Sent Tue 8 Dec · reminds you Fri 11 Dec, 09:00");
     check("no note, no line", await page.isHidden("#waiting-list .rem:nth-child(1) .rem-note"));
@@ -156,8 +190,26 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   }
 
   {
-    const { ctx, page } = await open(browser, { reminders: REMINDERS.filter(r => r.id !== "r-elena") });
+    const { ctx, page } = await open(browser, { reminders: REMINDERS.filter(r => r.status !== "due") });
     check("nothing due", (await page.isVisible("#nothing-due")) && (await page.textContent("#due-heading")) === "Due · 0");
+    await ctx.close();
+  }
+
+  {
+    // A bounce for several people, one of them not named in your email; and one
+    // that doesn't say for whom.
+    const many = {
+      ...REMINDERS.find(r => r.id === "r-sofia"),
+      bounced: { at: local(2026, 12, 8, 14, 31), recipients: ["sofia.marin@example.com", "GIULIA.CONTI@example.com", "old@example.com"] },
+    };
+    const unknown = { ...REMINDERS.find(r => r.id === "r-sofia"), id: "r-unknown", subject: "Unknown", bounced: { at: 1, recipients: [] } };
+    const { ctx, page } = await open(browser, { reminders: [many, unknown] });
+    const hints = await texts(page, "#due-list .rem-hint");
+    check(
+      `bounced for three: ${hints[0]}`,
+      hints[0] === "A delivery report says it couldn't be delivered to Sofia Marin <sofia.marin@example.com>, Giulia Conti <giulia.conti@example.com> and old@example.com."
+    );
+    check(`bounced, nobody named: ${hints[1]}`, hints[1] === "A delivery report says it couldn't be delivered.");
     await ctx.close();
   }
 
