@@ -38,7 +38,8 @@ function zipNames(buf) {
 
 /** Every file in the add-on's folders, as paths like "display/popup.js". */
 function sourceFiles() {
-  const skip = new Set(["dist", "tests", "node_modules"]);
+  // Not part of the add-on: built files, tests, and the notes for publishing.
+  const skip = new Set(["dist", "tests", "node_modules", "docs"]);
   const files = ["manifest.json"];
   const walk = dir => {
     for (const entry of fs.readdirSync(path.join(ADDON, dir), { withFileTypes: true })) {

@@ -267,7 +267,8 @@ Reminder isn't installed, Schedule Send works exactly as it does now.
 5. Schedule Send 1.8 and the server change, on a branch in Schedule Send's
    repository, tested both ways.
 6. A couple of weeks of your own use, then the listing on
-   addons.thunderbird.net (description, privacy note, screenshots).
+   addons.thunderbird.net (description, privacy note, screenshots). The
+   texts and the checklist are in [docs/publishing.md](docs/publishing.md).
 
 After each step you get an installable file to try. The work is pushed to a
 branch in thunderbird-reply-reminder.

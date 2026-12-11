@@ -250,6 +250,7 @@ shared/              dates and times, the date & time picker, the choices both R
 _locales/en/         every text the add-on shows, ready for translation
 icons/               the bell (light or dark by itself) and add-on icons (addon.svg is the source of the PNGs)
 tests/               automated tests (see tests/README.md)
+docs/                how to publish a version, with the texts for the add-on site (publishing.md)
 DEVELOPMENT.md       notes for developers: Thunderbird quirks the code works around
 build.sh             builds dist/reply-reminder-<version>.xpi from the folders it lists: add a new
                      folder there (tests/node/package.test.js checks nothing is left out)
