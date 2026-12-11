@@ -193,8 +193,9 @@ Reminder isn't installed, Schedule Send works exactly as it does now.
   settings page shows whether Schedule Send is connected.
 - If the sent copy never appears, for example because the server couldn't
   send the email, the reminder still becomes due on time, so you'd notice.
-- To update the server you replace that one file. Your configuration and the
-  server's state file stay as they are. Exact steps will come with the change.
+- To update the server you replace that one file: run step 4 of Schedule
+  Send's server/README again. Your configuration and the server's state file
+  stay as they are.
 - The two add-ons only accept these messages from each other.
 
 ## 7. For the code (technical)
@@ -282,10 +283,12 @@ branch in thunderbird-reply-reminder.
   itself.
 - The name "Reply Reminder" still has to be checked on addons.thunderbird.net
   before publishing.
-- Until step 5: when Schedule Send sends a scheduled email itself
-  ("Thunderbird sends it"), it opens the email in a compose window, which looks
-  like a new email. With "Remind on for every new email", such an email gets
-  the default reminder. Emails your server sends aren't affected.
+- An email your server sends counts as sent at its scheduled time, even if
+  the server sent it later (for example, it was down for a while).
+- With Schedule Send's older server script (before 1.8), the email goes out
+  with a new Message-ID. Reply Reminder learns it from the copy in Sent, so
+  Thunderbird must see that folder; until then, a reply is only found by the
+  last search before the reminder becomes due.
 - Write follow-up is Thunderbird's Reply all on your own email. If one of your
   other addresses was in To or Cc, Thunderbird treats it as a normal reply:
   check the recipients before sending.

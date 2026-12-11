@@ -34,8 +34,8 @@ function renderArmed() {
   const choice = state.pending?.choice;
   $("armed").hidden = !choice;
   if (choice) {
-    const { now, settings } = state.form;
-    $("armed-when").textContent = T.formatDateTime(T.dueFor(choice, now, settings), now);
+    const { now, from, settings } = state.form;
+    $("armed-when").textContent = T.formatDateTime(T.dueFor(choice, from, settings), now);
   }
 }
 
@@ -56,7 +56,14 @@ async function choose(choice) {
     return;
   }
   setBusy(false);
-  showStatus(response?.past ? t("pickPast") : t("saveFailed"), "error");
+  showStatus(
+    response?.beforeSend
+      ? t("pickBeforeSend", T.formatDateTime(new Date(response.beforeSend), new Date()))
+      : response?.past
+        ? t("pickPast")
+        : t("saveFailed"),
+    "error"
+  );
 }
 
 async function clearChoice() {
@@ -113,7 +120,13 @@ async function init() {
     showStatus(t("saveFailed"), "error");
     return;
   }
-  state.form.setup({ settings, chosen: state.pending?.choice ?? null, note: state.pending?.note || "" });
+  state.form.setup({
+    settings,
+    chosen: state.pending?.choice ?? null,
+    note: state.pending?.note || "",
+    // A scheduled email: its reminder counts from when it goes out.
+    from: response?.startsAt ?? null,
+  });
   renderArmed();
 }
 

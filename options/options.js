@@ -312,6 +312,21 @@ async function init() {
 
   await PageHome.keep("settings");
   await load();
+  await showScheduleSend();
+}
+
+/** Whether Schedule Send 1.8 or newer answers: then scheduled emails keep their reminder. */
+async function showScheduleSend() {
+  let answer = null;
+  try {
+    answer = await send({ type: "scheduleSend" });
+  } catch (e) {
+    console.error("Reply Reminder: could not ask about Schedule Send", e);
+  }
+  const on = Boolean(answer?.connected);
+  $("schedule-send-state").textContent = t(on ? "setScheduleSendOn" : "setScheduleSendOff");
+  $("schedule-send-state").classList.toggle("on", on);
+  $("schedule-send-desc").textContent = t(on ? "setScheduleSendOnDesc" : "setScheduleSendOffDesc");
 }
 
 init().catch(e => console.error("Reply Reminder: could not show the settings", e));

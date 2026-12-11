@@ -10,11 +10,15 @@ var RemindForm = (() => {
   const T = ReminderTime;
   const { t } = I18n;
 
-  function choiceName(choice) {
+  /** "Tomorrow", "In 3 days"… `later`: counted from a scheduled send time, so 1 day is "In 1 day". */
+  function choiceName(choice, { later = false } = {}) {
     if (choice.u === "w") {
       return choice.n === 1 ? t("choiceWeek") : t("choiceWeeks", choice.n);
     }
-    return choice.n === 1 ? t("choiceTomorrow") : t("choiceDays", choice.n);
+    if (choice.n === 1) {
+      return t(later ? "choiceDay" : "choiceTomorrow");
+    }
+    return t("choiceDays", choice.n);
   }
 
   function showStatus(text, kind = "info") {
@@ -41,16 +45,22 @@ var RemindForm = (() => {
    * the line at the bottom: "send" (when the email goes out) or "now".
    */
   function attach({ onChoose, onNote = () => {}, counted = "send" }) {
-    const state = { settings: null, now: new Date(), chosen: null };
+    // `from`: when a scheduled email goes out; its reminder counts from then.
+    const state = { settings: null, now: new Date(), from: null, chosen: null };
+
+    /** Whether a picked time is usable: ahead of now, and after a scheduled email goes out. */
+    const pickProblem = at =>
+      !T.isFarEnoughAhead(at) ? t("pickPast") : state.from && at <= state.from ? t("pickBeforeSend", T.formatDateTime(state.from, new Date())) : "";
 
     function updatePickHint() {
       const hint = $("pick-hint");
       hint.classList.remove("error");
       const at = picker.peek();
+      const problem = at && pickProblem(at);
       if (!at) {
         hint.textContent = "";
-      } else if (!T.isFarEnoughAhead(at)) {
-        hint.textContent = t("pickPast");
+      } else if (problem) {
+        hint.textContent = problem;
         hint.classList.add("error");
       } else {
         hint.textContent = t("pickHint", T.formatDateTime(at, new Date()));
@@ -82,9 +92,9 @@ var RemindForm = (() => {
       box.replaceChildren();
       const template = $("choice-template");
       for (const choice of state.settings.choices) {
-        const due = T.dueFor(choice, state.now, state.settings);
+        const due = T.dueFor(choice, state.from ?? state.now, state.settings);
         const row = template.content.firstElementChild.cloneNode(true);
-        const name = choiceName(choice);
+        const name = choiceName(choice, { later: Boolean(state.from) });
         const date = T.formatDayDate(due, state.now);
         const time = T.formatTime(due);
         row.querySelector(".tile-num").textContent = String(due.getDate());
@@ -107,6 +117,11 @@ var RemindForm = (() => {
         return;
       }
       const key = settings.workingDaysOnly ? "footWorkdays" : "footAllDays";
+      if (state.from) {
+        // A scheduled email: counted from its send time.
+        $("foot").textContent = t(`${key}Scheduled`, T.formatDateTime(state.from, state.now), T.formatHM(hour, minute));
+        return;
+      }
       $("foot").textContent = t(counted === "now" ? `${key}Now` : key, T.formatHM(hour, minute));
     }
 
@@ -118,7 +133,7 @@ var RemindForm = (() => {
         return;
       }
       picker.close();
-      if (!T.isFarEnoughAhead(at)) {
+      if (pickProblem(at)) {
         updatePickHint();
         return;
       }
@@ -131,18 +146,22 @@ var RemindForm = (() => {
     $("note").addEventListener("input", () => onNote($("note").value));
 
     return {
-      /** Shows the choices for these settings, with `chosen` marked, and the note. */
-      setup({ settings, chosen = null, note = "" }) {
+      /**
+       * Shows the choices for these settings, with `chosen` marked, and the
+       * note. `from`: when a scheduled email goes out (ms), or null.
+       */
+      setup({ settings, chosen = null, note = "", from = null }) {
         state.settings = settings;
         state.chosen = chosen;
         T.setDateFormat(settings.dateFormat);
         T.setTimeFormat(settings.timeFormat);
         state.now = new Date();
+        state.from = Number.isFinite(from) && from > state.now.getTime() ? new Date(from) : null;
         if (chosen && "at" in chosen) {
           picker.set(new Date(chosen.at));
         } else {
           const [hour, minute] = settings.time.split(":").map(Number);
-          const tomorrow = T.addDays(T.startOfDay(state.now), 1);
+          const tomorrow = T.addDays(T.startOfDay(state.from ?? state.now), 1);
           tomorrow.setHours(hour, minute);
           picker.set(tomorrow);
         }
@@ -163,6 +182,10 @@ var RemindForm = (() => {
       note: () => $("note").value,
       get now() {
         return state.now;
+      },
+      /** What reminders count from: a scheduled email's send time, or now. */
+      get from() {
+        return state.from ?? state.now;
       },
       get settings() {
         return state.settings;

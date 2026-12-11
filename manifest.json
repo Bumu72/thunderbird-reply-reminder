@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "browser_specific_settings": {
@@ -27,7 +27,8 @@
       "shared/i18n.js",
       "background/store.js",
       "background/replies.js",
-      "background/background.js"
+      "background/background.js",
+      "background/schedule-send.js"
     ]
   },
   "compose_action": {

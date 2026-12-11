@@ -17,6 +17,7 @@ TB = os.environ.get("TB_BIN") or os.path.join(TEST_HOME, "thunderbird", "thunder
 IMAP_PORT = 1144
 SMTP_PORT = 2527
 BROKEN_SMTP_PORT = 2598  # a server that's down; a test starts one here to "bring it back"
+SERVER_SMTP_PORT = 2529  # the mail server Schedule Send's server script sends through (it logs in)
 MARIONETTE_PORT = 2829
 RPC_PORT = 8766
 

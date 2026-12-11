@@ -1,7 +1,8 @@
 /* Test-only: lets the Python test harness call into the background page.
  * Added to a test copy of the add-on only; never shipped. */
 "use strict";
-/* global HANDLERS, ReminderStore, getPending, cleanHistory, loadSettings */
+/* global HANDLERS, ReminderStore, getPending, cleanHistory, loadSettings, SCHEDULE_SEND_ID, loadScheduled, job,
+   startScheduledEmails, confirmSentCopies, changed */
 
 const RPC_BASE = "http://127.0.0.1:8766";
 const RPC_INSTANCE = crypto.randomUUID();
@@ -94,6 +95,25 @@ async function actOnSent(view, action, isOpen) {
 const sentWindowView = () => messenger.extension.getViews().find(v => v.location.href.includes("display/popup.html?ids="));
 
 const RPC_COMMANDS = {
+  // Schedule Send's test copy (schedule-send-hook.js), for test_schedule_send.py.
+  ss: async (name, ...args) => {
+    const answer = await messenger.runtime.sendMessage(SCHEDULE_SEND_ID, { rrTest: name, args });
+    if (!answer?.ok) {
+      throw new Error(`Schedule Send: ${answer?.error ?? "no answer"}`);
+    }
+    return answer.value;
+  },
+  scheduledEmails: async () => loadScheduled(),
+  // The check for emails your server sent, as if `aheadMs` later.
+  scheduledCheck: async aheadMs =>
+    job(async () => {
+      const now = Date.now() + aheadMs;
+      const started = [...(await startScheduledEmails(now)), ...(await confirmSentCopies(null, now))];
+      if (started.length) {
+        await changed(started);
+      }
+      return started.length;
+    }),
   newCompose: async details => {
     const tab = await messenger.compose.beginNew(details);
     return { tabId: tab.id, windowId: tab.windowId };

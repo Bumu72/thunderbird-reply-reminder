@@ -4,7 +4,7 @@ Two kinds of tests:
 
 | Folder | What it checks | Needs |
 | --- | --- | --- |
-| `node/` | Working days and due times, formats and settings; recognising replies, automatic replies, receipts and bounces from sample headers; the background script with a fake Thunderbird (setting a reminder, what's stored when an email is sent, the Outbox, failed sends, closed windows; new mail in any folder, due reminders, the last search, tags, the count and the notification); reminders on emails you already sent: the Remind button above an email, the right-click item and its window, replies that were already there; Snooze, Done, Remove, Undo and the history; Write follow-up, Remind on for every new email, and settings taking effect; the Remind and Reminders popups, the full list and the settings page in a browser with a fake Thunderbird API; the installable file. Under a minute. | Node.js and Playwright |
+| `node/` | Working days and due times, formats and settings; recognising replies, automatic replies, receipts and bounces from sample headers; the background script with a fake Thunderbird (setting a reminder, what's stored when an email is sent, the Outbox, failed sends, closed windows; new mail in any folder, due reminders, the last search, tags, the count and the notification); reminders on emails you already sent: the Remind button above an email, the right-click item and its window, replies that were already there; Snooze, Done, Remove, Undo and the history; Write follow-up, Remind on for every new email, and settings taking effect; reminders on emails scheduled with Schedule Send; the Remind and Reminders popups, the full list and the settings page in a browser with a fake Thunderbird API; the installable file. Under a minute. | Node.js and Playwright |
 | `thunderbird/` | The real thing: a headless Thunderbird 153 with the add-on installed and a test mail server. | Linux, root, and `setup.sh` once |
 
 ## Run them
@@ -91,6 +91,7 @@ both can live on one machine:
 | 1144 | Test IMAP server (Dovecot): `user@example.com` / `secret` |
 | 2527 | Test SMTP server, started by the test |
 | 2598 | A mail server that's down, for the failed send. The test starts one here later to send again |
+| 2529 | The mail server Schedule Send's server script sends through (it logs in), started by `test_schedule_send.py` |
 | 2829 | Marionette |
 | 8766 | Test channel between the test and the add-on |
 
@@ -153,11 +154,31 @@ Sent, makes its reminder due, and checks:
   left it; set to, the settings open in a tab
 - the settings also show inside Add-ons and Themes
 
+`thunderbird/test_schedule_send.py` installs Schedule Send too, from its
+source next to this repository (or `SCHEDULE_SEND_SRC`), with a small test
+hook (`schedule-send-hook.js`) so the test can schedule emails through it.
+It skips itself if that source isn't there. It checks:
+
+- Reply Reminder sees Schedule Send as connected
+- a reminder set while writing waits with the email when it's scheduled, and
+  starts when Thunderbird sends it, on the email that went out, counted from
+  then; a reply ends it
+- Schedule Send's server script (run like cron does) sends it with the same
+  Message-ID; the reminder starts at the scheduled time plus two minutes,
+  counted from the scheduled time, and a reply ends it
+- Schedule Send 1.7.2's server script (from git) sends it with a new
+  Message-ID; the reminder takes the Message-ID of the copy in Sent, and a
+  reply to it ends it
+- a scheduled email opened again shows its reminder on the Remind button,
+  counted from when it goes out; a changed reminder stays with the email when
+  the window closes, on the copy Schedule Send puts back in Scheduled
+- moved back to Drafts, it gets no reminder
+
 Each run keeps Thunderbird's profile and log in `TEST_HOME/runs/compose/`,
 `TEST_HOME/runs/replies/`, `TEST_HOME/runs/sent/`, `TEST_HOME/runs/list/`
-(with a screenshot of the list's window) and `TEST_HOME/runs/settings/` (with
-screenshots of the follow-up, the settings window and Add-ons and Themes) for
-a look afterwards.
+(with a screenshot of the list's window), `TEST_HOME/runs/settings/` (with
+screenshots of the follow-up, the settings window and Add-ons and Themes) and
+`TEST_HOME/runs/schedule-send/` for a look afterwards.
 
 ## Files
 
@@ -172,6 +193,7 @@ a look afterwards.
 | `node/display-popup.test.js` | The Remind popup above an email, and the window for several emails: the email, "already replied", choices, notes, Don't remind me, errors. |
 | `node/actions.test.js` | Snooze, Done, Remove and Undo in the background, with the fake Thunderbird, one reminder or several: what changes, what Undo puts back, a reply meanwhile; opening the full list in its window (where you left it) or a tab, or coming back to it; clearing out the history. |
 | `node/followup.test.js` | Write follow-up with the fake Thunderbird: Reply all with the same delay and note, coming back to an open one, sending it (the reminder moves, the first one ends), replies to either email and late ones, follow-ups of follow-ups, Don't remind me in a follow-up, closing it; Remind on for every new email; settings taking effect (what the Reminders button opens, tags, count, history) and opening the settings. |
+| `node/schedule-send.test.js` | Scheduled emails with the fake Thunderbird and a fake Schedule Send: the reminder waiting with the email; sent by Thunderbird (also after a failed try, and with Remind on for every new email); sent by your server, with the same Message-ID or a new one (the copy in Sent, by its subject and recipients); opened again, changed, rescheduled, filed again, cancelled, open at the scheduled time; follow-ups; leftovers; messages from other add-ons. |
 | `node/reminders-popup.test.js` | The Reminders popup: due and waiting, names with addresses, bounces, "wrote to you separately", "auto-reply ignored", open, remove and Undo; Open, Write follow-up (or Follow-up open), Snooze (with Pick date & time) and Done on due reminders; Show all reminders and the settings gear. |
 | `node/list-page.test.js` | The full list: what each row shows, the order, search, All, Due, Waiting and History, selecting, Snooze, Done and Remove with Undo, Write follow-up and its traces ("followed up", "follow-up"), the Settings link, opening an email, 100 rows at a time, loading again after a change, its window's size and place, a narrow tab. |
 | `node/options-page.test.js` | The settings page: the defaults, switches and choices saving at once, wrong or repeated choices, adding and removing choices, which choice new emails start with, the time, a shorter history asking first, changes made elsewhere, a failed save, where it's open (window, tab, Add-ons and Themes), narrow layouts, dark mode. |
@@ -184,8 +206,10 @@ a look afterwards.
 | `thunderbird/test_sent.py` | Step 3 in a real Thunderbird: the Remind button above an email and its popup, replies that were already there, the right-click item and its window for two emails. |
 | `thunderbird/test_list.py` | Step 4 in a real Thunderbird: Snooze, Done and Undo in the Reminders popup, the full list in its window (or a tab), a reply while it's open, opening an email from it, Done and Remove on selected rows, the history, the window's size. |
 | `thunderbird/test_settings.py` | Step 4 in a real Thunderbird: Write follow-up (Reply all, sending it, replies to either email, closing it), Remind on for every new email, the settings page in its window, a tab and Add-ons and Themes, and changes taking effect. |
-| `thunderbird/harness.py` | Starts Thunderbird and the test servers; checks, waits, IMAP helpers. |
+| `thunderbird/test_schedule_send.py` | Step 5 in a real Thunderbird with Schedule Send installed too: reminders on scheduled emails sent by Thunderbird, by Schedule Send's server script and by its older one, opened again and changed, cancelled. |
+| `thunderbird/harness.py` | Starts Thunderbird and the test servers, with other add-ons if a test needs them; checks, waits, IMAP helpers. |
 | `thunderbird/rpc.js` | The test channel added to the installed copy of the add-on. |
+| `thunderbird/schedule-send-hook.js` | Added to a test copy of Schedule Send, so `test_schedule_send.py` can schedule emails through it. |
 | `thunderbird/mn.py` | A small Marionette client. |
 | `thunderbird/paths.py` | Where things are, and the ports. |
 | `thunderbird/user.js` | Thunderbird settings for the test profile: the account, identities and servers. |

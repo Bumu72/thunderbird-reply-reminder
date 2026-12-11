@@ -191,7 +191,66 @@ building and testing against Thunderbird 153 ESR.
   for a redirect. A follow-up keeps its own reminder. Another add-on's compose
   window gets it too: Schedule Send opens a scheduled email with
   `compose.beginNew(draftId)` to send it, which Thunderbird reports as a new
-  email (`EditAsNew`). Step 5's link with Schedule Send tells them apart.
+  email (`EditAsNew`). Schedule Send 1.8's `sending` message then sets that
+  window's reminder to the scheduled email's (or none). Both run in `serial()`,
+  so it wins whichever comes first.
+
+## Working with Schedule Send
+
+`background/schedule-send.js`. Schedule Send 1.8 or newer tells this add-on
+what happens to scheduled emails, with `runtime.sendMessage` to this add-on's
+ID; `runtime.onMessageExternal` accepts messages only from Schedule Send's ID
+(`{0a290503-a759-4cb6-88a9-3ae89045dbe5}`). Schedule Send's DEVELOPMENT.md
+lists the messages. Message-IDs come without `< >`.
+
+- **A reminder waiting with a scheduled email** is kept apart from the
+  reminders, in `storage.local` "scheduledEmails" (an array): `id`,
+  `messageId`, `sendAt`, `sender` ("local" or "server"), `choice`, `note`,
+  `followUpOf`, and the scheduled copy's `subject`, `to`, `cc`, `bcc`,
+  `identityId`. A follow-up scheduled with Remind off keeps one with
+  `choice: null`, so it still ends the earlier email's reminder when it goes
+  out. It isn't listed anywhere until the email goes out.
+- **`scheduled`** (the window is about to close): the window's reminder (its
+  `pending:<tabId>` entry) moves into a record; one for the email's earlier
+  schedule (`replaces`, or the record the window was opened from) goes.
+  Schedule Send waits up to 5 seconds for the answer before closing the window.
+- **`opened`**: the window gets the record's reminder, plus `schedule`
+  (`id`, `messageIds`, `sendAt`, `sender`, `email`). `setChoice` and
+  `clearChoice` keep `schedule` (and `followUpOf`), so closing the window
+  without scheduling it again saves the reminder as it is then
+  (`keepWithScheduled`, from `tabs.onRemoved`). `countsFrom` makes the button
+  and the Remind popup (`composeState.startsAt`) count from `sendAt`;
+  `setChoice` refuses a picked time before it (`beforeSend`).
+- **`refiled`**: Schedule Send filed an edited email back under a new
+  Message-ID; the record and any open window's `schedule` follow. If its time
+  has passed (it was open then), `startAt` is now: it goes out now.
+- **`sending`** (Thunderbird sends it): the sending window gets the record's
+  reminder with `schedule.sending`; `compose.onAfterSend` then saves it like
+  any sent email (`recordSent`, `saveSent`), with the real send time and the
+  new Message-ID Thunderbird gives it, and the record goes. If sending fails
+  and the window closes, the record stays for the next try.
+- **`cancelled`**: the record goes.
+- **Your server sends it**: nothing tells this add-on. At `sendAt` (or
+  `startAt`) plus `SERVER_GRACE_MS` (2 minutes) the regular check
+  (`startScheduledEmails`, planned by `scheduleNext`) looks for copies with its
+  Message-ID. A copy in Sent: sent. None in Sent or Scheduled but one in Drafts
+  or Trash: cancelled, unless Schedule Send's `status` says it's open for
+  editing (open in this Thunderbird: checked again 5 minutes later).
+  Otherwise the reminder starts, counted from the scheduled time, with
+  `lookForCopy` while its copy in Sent hasn't been seen.
+- **`lookForCopy`**: `confirmSentCopies` runs at regular checks and on new
+  mail. Schedule Send 1.8's script keeps the Message-ID, so the copy has it.
+  An older script gives the email a new one: a copy in Sent with the same
+  subject and To/Cc addresses, dated at most 10 minutes before the scheduled
+  time, is taken as it. Its Message-ID becomes the reminder's, and the old
+  one goes into `alsoIds`. After 3 days it stops looking.
+- **Leftovers**: a record for an email Thunderbird was to send, a day past
+  its time, goes if Schedule Send's `status` doesn't list it, or after 30 days
+  if Schedule Send doesn't answer (it was removed).
+- **`hello`** for the settings page's "Connected" (`scheduleSendStatus`).
+  `runtime.sendMessage` to an add-on that isn't installed, or older than 1.8,
+  fails with "Receiving end does not exist"; the question then counts as no
+  answer.
 
 ## Write follow-up
 

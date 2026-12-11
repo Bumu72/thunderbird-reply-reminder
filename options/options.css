@@ -362,6 +362,39 @@ select.field.choice-u {
   margin-bottom: 10px;
 }
 
+/* Schedule Send: connected or not. */
+.addon-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.state-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--chip-bg, #ececef);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.state-chip.on {
+  background: #dff3e5;
+  color: #1d5e30;
+}
+
+@media (prefers-color-scheme: dark) {
+  .state-chip {
+    background: #2e2e33;
+  }
+
+  .state-chip.on {
+    background: #1d3b27;
+    color: #a7f3c0;
+  }
+}
+
 /* For testing: folded away. */
 .testing {
   padding-bottom: 10px;

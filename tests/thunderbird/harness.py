@@ -164,7 +164,7 @@ def imap():
 
 def reset_mailbox():
     m = imap()
-    for folder in ("Drafts", "Sent", "INBOX", "Clients", "Trash"):
+    for folder in ("Drafts", "Drafts/Scheduled", "Sent", "INBOX", "Clients", "Trash"):
         typ, data = m.select(folder)
         if typ == "OK" and int(data[0]) > 0:
             m.store("1:*", "+FLAGS.SILENT", "(\\Deleted)")
@@ -254,12 +254,15 @@ def build_test_xpi(work, path):
 class Session:
     """A test profile, the test channel, the SMTP server and a running Thunderbird."""
 
-    def __init__(self, work, prefs=None):
+    def __init__(self, work, prefs=None, addons=None):
+        """`addons`: other add-ons to install, {add-on ID: function(work) that builds its .xpi and returns the path}."""
         self.work = work
         shutil.rmtree(work, ignore_errors=True)
         self.profile = os.path.join(work, "profile")
         os.makedirs(os.path.join(self.profile, "extensions"))
         build_test_xpi(work, os.path.join(self.profile, "extensions", EXT_ID + ".xpi"))
+        for addon_id, build in (addons or {}).items():
+            shutil.copy(build(work), os.path.join(self.profile, "extensions", addon_id + ".xpi"))
         shutil.copy(os.path.join(HERE, "user.js"), os.path.join(self.profile, "user.js"))
         with open(os.path.join(self.profile, "user.js"), "a") as f:
             for name, value in (prefs or {}).items():

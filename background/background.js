@@ -60,11 +60,23 @@ async function loadSettings() {
   return settings;
 }
 
+/** When a compose window's reminder counts from: now, or a scheduled email's send time. */
+function countsFrom(pending) {
+  const sendAt = pending?.schedule?.sendAt;
+  return Number.isFinite(sendAt) && sendAt > Date.now() ? new Date(sendAt) : new Date();
+}
+
+/** What a compose window's entry keeps when its reminder changes: what it follows up, and its scheduled email. */
+const stickyOf = pending => ({
+  ...(pending?.followUpOf ? { followUpOf: pending.followUpOf } : {}),
+  ...(pending?.schedule ? { schedule: pending.schedule } : {}),
+});
+
 /** Once a reminder is set, the Remind button shows its day: "Remind · Mon 14". */
 async function showOnButton(tabId, pending, settings) {
   try {
     if (pending?.choice) {
-      const due = T.dueFor(pending.choice, new Date(), settings);
+      const due = T.dueFor(pending.choice, countsFrom(pending), settings);
       await messenger.composeAction.setLabel({ tabId, label: t("remindLabelSet", T.shortDay(due)) });
       await messenger.composeAction.setTitle({ tabId, title: t("remindTitleSet", T.formatDateTime(due)) });
     } else {
@@ -125,40 +137,53 @@ async function recordSent(tab, info) {
   if (pending.followUpOf) {
     tellPages(); // No longer "Follow-up open".
   }
-  // A follow-up: the earlier email's reminder ends when it goes out, even if
-  // you turned off the reminder for the follow-up itself.
-  const earlier = pending.followUpOf ? await ReminderStore.get(pending.followUpOf) : null;
-  if (!pending.choice && !earlier) {
+  if (pending.schedule) {
+    // A scheduled email went out: the reminder that waited with it is this one now.
+    await forgetScheduled(pending.schedule);
+  }
+  if (!pending.choice && !pending.followUpOf) {
     return [];
   }
   const settings = await loadSettings();
   const details = info.details ?? {};
   const sentAt = Date.now();
-  // Replies to the earlier email count for the follow-up too.
-  const follow = earlier
-    ? { followUpOf: earlier.id, alsoIds: [...new Set(idsOf(earlier))].filter(id => id !== messageId).slice(-MAX_ALSO_IDS) }
-    : {};
   // The copy's recipients are the ones that were really used: address book
   // lists are already replaced by their members.
-  const reminder = !pending.choice ? null : await ReminderStore.add({
-    id: crypto.randomUUID(),
-    messageId,
-    subject: details.subject ?? copy?.subject ?? "",
-    to: await parseAddresses(copy ? copy.recipients : details.to),
-    cc: await parseAddresses(copy ? copy.ccList : details.cc),
-    bcc: await parseAddresses(copy ? copy.bccList : details.bcc),
-    identityId: details.identityId ?? null,
-    sentAt,
-    dueAt: T.dueFor(pending.choice, new Date(sentAt), settings).getTime(),
-    choice: pending.choice,
-    note: pending.note || "",
-    mode: info.mode,
-    status: "waiting",
-    createdAt: sentAt,
-    copyFolderId: copy?.folder?.id ?? null,
-    ...follow,
-  });
-  // The earlier email's reminder ends: it has moved to the follow-up.
+  const fields = !pending.choice
+    ? null
+    : {
+        id: crypto.randomUUID(),
+        messageId,
+        subject: details.subject ?? copy?.subject ?? "",
+        to: await parseAddresses(copy ? copy.recipients : details.to),
+        cc: await parseAddresses(copy ? copy.ccList : details.cc),
+        bcc: await parseAddresses(copy ? copy.bccList : details.bcc),
+        identityId: details.identityId ?? null,
+        sentAt,
+        dueAt: T.dueFor(pending.choice, new Date(sentAt), settings).getTime(),
+        choice: pending.choice,
+        note: pending.note || "",
+        mode: info.mode,
+        status: "waiting",
+        createdAt: sentAt,
+        copyFolderId: copy?.folder?.id ?? null,
+      };
+  return saveSent(fields, pending.followUpOf ?? null, sentAt);
+}
+
+/**
+ * Saves the reminder of an email that just went out (`fields`, or null for
+ * none). A follow-up's reminder also counts replies to the earlier email, and
+ * the earlier email's reminder ends, even if the follow-up has none. Returns
+ * the reminders it changed. Called inside serial().
+ */
+async function saveSent(fields, followUpOf, sentAt) {
+  const earlier = followUpOf ? await ReminderStore.get(followUpOf) : null;
+  const follow =
+    earlier && fields
+      ? { followUpOf: earlier.id, alsoIds: [...new Set(idsOf(earlier))].filter(id => id !== fields.messageId).slice(-MAX_ALSO_IDS) }
+      : {};
+  const reminder = fields ? await ReminderStore.add({ ...fields, ...follow }) : null;
   const ended =
     earlier && ReminderStore.isActive(earlier)
       ? await ReminderStore.update(
@@ -210,6 +235,11 @@ messenger.tabs.onRemoved.addListener(tabId =>
   serial(async () => {
     const pending = await getPending(tabId);
     if (pending && !pending.closedAt) {
+      if (pending.schedule && !pending.schedule.sending) {
+        // A scheduled email you had open: it stays scheduled, with the reminder as set here.
+        await keepWithScheduled(pending);
+        await scheduleNext(await ReminderStore.active());
+      }
       await setPending(tabId, { ...pending, closedAt: Date.now() });
       if (pending.followUpOf) {
         tellPages();
@@ -421,6 +451,15 @@ async function checkMessage(message, round) {
 }
 
 async function checkNewMail(folder, list) {
+  if ((await ReminderStore.active()).some(r => r.lookForCopy)) {
+    // A reminder on an email your server sent still waits to see its copy in Sent.
+    const seen = isSentFolder(folder)
+      ? await confirmSentCopies((list?.messages || []).map(m => (m.folder ? m : { ...m, folder })))
+      : await confirmSentCopies();
+    if (seen.length) {
+      await changed(seen);
+    }
+  }
   const reminders = await ReminderStore.active();
   if (!reminders.length || skipFolder(folder)) {
     if (list?.id) {
@@ -802,13 +841,17 @@ async function showCount(reminders, settings) {
 }
 
 async function scheduleNext(reminders) {
-  const waiting = reminders.filter(r => r.status === "waiting");
-  if (!waiting.length) {
+  const times = reminders.filter(r => r.status === "waiting").map(r => r.dueAt);
+  // A scheduled email your server sends: its reminder starts then.
+  const start = await nextScheduledStart();
+  if (start !== null) {
+    times.push(start);
+  }
+  if (!times.length) {
     await messenger.alarms.clear(NEXT_ALARM);
     return;
   }
-  const when = Math.min(...waiting.map(r => r.dueAt));
-  await messenger.alarms.create(NEXT_ALARM, { when: Math.max(when, Date.now() + 1000) });
+  await messenger.alarms.create(NEXT_ALARM, { when: Math.max(Math.min(...times), Date.now() + 1000) });
 }
 
 /** "Elena Popescu", "elena@example.com", or "Elena Popescu and 2 more". */
@@ -916,6 +959,11 @@ function tellPages() {
 
 /** The regular check: due reminders, tags that couldn't be set yet, the history. */
 async function regularCheck() {
+  // Emails your server sent: their reminders start, or learn the sent copy's Message-ID.
+  const started = [...(await startScheduledEmails()), ...(await confirmSentCopies())];
+  if (started.length) {
+    await changed(started);
+  }
   await processDue();
   const settings = await loadSettings();
   await cleanHistory(settings);
@@ -1410,7 +1458,14 @@ const HANDLERS = {
     // Keeps the day on the button right if the window was open overnight.
     await showOnButton(tabId, pending, settings);
     const earlier = pending?.followUpOf ? await ReminderStore.get(pending.followUpOf) : null;
-    return { pending, settings, followUpOf: earlier && { subject: earlier.subject, sentAt: earlier.sentAt } };
+    const from = countsFrom(pending).getTime();
+    return {
+      pending,
+      settings,
+      followUpOf: earlier && { subject: earlier.subject, sentAt: earlier.sentAt },
+      // A scheduled email: its reminder counts from when it goes out.
+      startsAt: pending?.schedule && from > Date.now() ? from : null,
+    };
   },
 
   setChoice({ tabId, choice, note }) {
@@ -1423,10 +1478,11 @@ const HANDLERS = {
       }
       const settings = await loadSettings();
       const current = (await getPending(tabId)) || {};
-      const pending = { choice, note: cleanNote(typeof note === "string" ? note : current.note) };
-      if (current.followUpOf) {
-        pending.followUpOf = current.followUpOf;
+      const goesOut = countsFrom(current).getTime();
+      if ("at" in choice && current.schedule && choice.at <= goesOut) {
+        return { ok: false, beforeSend: goesOut }; // Before the scheduled email goes out.
       }
+      const pending = { choice, note: cleanNote(typeof note === "string" ? note : current.note), ...stickyOf(current) };
       await setPending(tabId, pending);
       await showOnButton(tabId, pending, settings);
       return { ok: true };
@@ -1443,10 +1499,11 @@ const HANDLERS = {
 
   clearChoice({ tabId }) {
     return serial(async () => {
-      // A follow-up stays one: sending it still ends the earlier email's reminder.
-      const current = await getPending(tabId);
-      if (current?.followUpOf) {
-        await setPending(tabId, { followUpOf: current.followUpOf, choice: null, note: "" });
+      // A follow-up stays one: sending it still ends the earlier email's
+      // reminder. A scheduled email stays one: it keeps no reminder.
+      const sticky = stickyOf(await getPending(tabId));
+      if (Object.keys(sticky).length) {
+        await setPending(tabId, { ...sticky, choice: null, note: "" });
       } else {
         await dropPending(tabId);
       }
@@ -1572,6 +1629,11 @@ const HANDLERS = {
   },
 
   // How many reminders in the history a shorter history would delete now.
+  // The settings page: whether Schedule Send is connected.
+  scheduleSend() {
+    return scheduleSendStatus();
+  },
+
   async historyOlderThan({ days }) {
     if (!ReminderSettings.HISTORY_DAYS.includes(days) || !days) {
       return { count: 0 };

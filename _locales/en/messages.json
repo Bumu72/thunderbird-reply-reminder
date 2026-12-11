@@ -47,6 +47,10 @@
     "message": "Tomorrow",
     "description": "Choice in the Remind popup: one day after the email goes out (the next working day, if only working days count)."
   },
+  "choiceDay": {
+    "message": "In 1 day",
+    "description": "Choice in the Remind popup of a scheduled email: one day after it goes out (the next working day, if only working days count)."
+  },
   "choiceDays": {
     "message": "In $COUNT$ days",
     "description": "Choice in the Remind popup, for 2 or more days.",
@@ -117,6 +121,13 @@
       "when": { "content": "$1", "example": "Thu 17 Dec, 09:00" }
     }
   },
+  "pickBeforeSend": {
+    "message": "Pick a time after the email goes out, $WHEN$.",
+    "description": "Shown when the picked date and time of a scheduled email's reminder is before it's sent.",
+    "placeholders": {
+      "when": { "content": "$1", "example": "Tomorrow, 08:00" }
+    }
+  },
   "pickPast": {
     "message": "That time has already passed.",
     "description": "Shown when the picked date and time is in the past."
@@ -157,6 +168,22 @@
     "description": "Small print at the bottom of the Remind popup, when weekends count too.",
     "placeholders": {
       "time": { "content": "$1", "example": "09:00" }
+    }
+  },
+  "footWorkdaysScheduled": {
+    "message": "Counted from when the email goes out: $WHEN$. Working days only, at $TIME$.",
+    "description": "Small print at the bottom of the Remind popup of a scheduled email.",
+    "placeholders": {
+      "when": { "content": "$1", "example": "Tomorrow, 08:00" },
+      "time": { "content": "$2", "example": "09:00" }
+    }
+  },
+  "footAllDaysScheduled": {
+    "message": "Counted from when the email goes out: $WHEN$. Any day, at $TIME$.",
+    "description": "Small print at the bottom of the Remind popup of a scheduled email, when weekends count too.",
+    "placeholders": {
+      "when": { "content": "$1", "example": "Tomorrow, 08:00" },
+      "time": { "content": "$2", "example": "09:00" }
     }
   },
   "footTestMode": {
@@ -1087,6 +1114,30 @@
   "setFoldersDesc": {
     "message": "Thunderbird checks only the Inbox for new mail. If your server moves replies into other folders, turn on checking for all of them: Settings › General › Config Editor, then set mail.check_all_imap_folders_for_new to true. Or right-click a folder › Properties › “When getting new messages for this account, always check this folder”.",
     "description": "How to make Thunderbird check other folders."
+  },
+  "setScheduleSend": {
+    "message": "Schedule Send",
+    "description": "Heading in Setup: the add-on of that name. Not translated."
+  },
+  "setScheduleSendChecking": {
+    "message": "Checking…",
+    "description": "Label next to Schedule Send while the settings page asks whether it's there."
+  },
+  "setScheduleSendOn": {
+    "message": "Connected",
+    "description": "Label next to Schedule Send: version 1.8 or newer answers."
+  },
+  "setScheduleSendOff": {
+    "message": "Not connected",
+    "description": "Label next to Schedule Send: it isn't installed, is turned off, or is older than 1.8."
+  },
+  "setScheduleSendOnDesc": {
+    "message": "Reminders on scheduled emails start when the email is actually sent, whether Thunderbird or your server sends it.",
+    "description": "Under Schedule Send when connected."
+  },
+  "setScheduleSendOffDesc": {
+    "message": "Only matters if you schedule emails with Schedule Send. With version 1.8 or newer, a reminder set on a scheduled email starts when the email goes out. With an older version, scheduling an email drops its reminder.",
+    "description": "Under Schedule Send when not connected."
   },
   "setTestingHeading": {
     "message": "For testing",

@@ -217,6 +217,8 @@ function loadBackground({
   headerHidden = false,
   // What compose.getComposeDetails says for compose windows: tabId → details.
   composeDetails = {},
+  // Other add-ons that answer messages: add-on ID → async message => answer.
+  addons = {},
 } = {}) {
   const labels = {};
   const titles = {};
@@ -226,6 +228,8 @@ function loadBackground({
   const updatedTabs = [];
   const updatedWindows = [];
   const pageMessages = [];
+  // Messages the add-on sent to other add-ons: { to, message }.
+  const externalMessages = [];
   let nextTab = 100;
   const store = mailStore(mail, identities);
   const tagList = structuredClone(tags);
@@ -459,9 +463,19 @@ function loadBackground({
     },
     runtime: {
       onMessage: event(),
-      // Messages to the add-on's pages. None is open, as Thunderbird says.
-      sendMessage: async message => {
-        pageMessages.push(structuredClone(message));
+      onMessageExternal: event(),
+      // Messages to the add-on's pages (none is open, as Thunderbird says), or
+      // to another add-on: answered by `addons[id]` if the test installed it.
+      sendMessage: async (...args) => {
+        if (typeof args[0] === "string") {
+          const [to, message] = args;
+          externalMessages.push({ to, message: structuredClone(message) });
+          if (!addons[to]) {
+            throw new Error("Could not establish connection. Receiving end does not exist.");
+          }
+          return structuredClone(await addons[to](structuredClone(message)));
+        }
+        pageMessages.push(structuredClone(args[0]));
         throw new Error("Could not establish connection. Receiving end does not exist.");
       },
       onStartup: event(),
@@ -531,6 +545,18 @@ function loadBackground({
     pageMessages,
     replies,
     composeDetails: details,
+    addons,
+    externalMessages,
+    /** A message from another add-on, as runtime.onMessageExternal passes it. Returns the answer. */
+    fromAddon: async (id, message) => {
+      for (const listener of messenger.runtime.onMessageExternal.listeners) {
+        const answer = listener(structuredClone(message), { id });
+        if (answer !== undefined) {
+          return structuredClone(await answer);
+        }
+      }
+      return undefined;
+    },
     /** Closes a tab, as when you click its ×. */
     closeTab: id => {
       const at = tabs.findIndex(x => x.id === id);

@@ -17,7 +17,7 @@ const check = (name, cond) => {
   n++;
 };
 
-async function open(browser, { pending = null, settings = SETTINGS, scheme = "light", tab, followUpOf = null } = {}) {
+async function open(browser, { pending = null, settings = SETTINGS, scheme = "light", tab, followUpOf = null, startsAt = null } = {}) {
   const ctx = await browser.newContext({
     colorScheme: scheme,
     viewport: { width: 312, height: 600 },
@@ -27,7 +27,7 @@ async function open(browser, { pending = null, settings = SETTINGS, scheme = "li
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
   const handler = `message => {
-    if (message.type === "composeState") return ${JSON.stringify({ pending, settings, followUpOf })};
+    if (message.type === "composeState") return ${JSON.stringify({ pending, settings, followUpOf, startsAt })};
     if (message.type === "setChoice") return window.__setChoiceReply || { ok: true };
     return { ok: true };
   }`;
@@ -210,6 +210,42 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     await ctx.close();
     ({ ctx, page } = await open(browser, { pending: { choice: { n: 3, u: "d" }, note: "" } }));
     check("not a follow-up: no such line", await page.isHidden("#follow-note"));
+    await ctx.close();
+  }
+
+  // A scheduled email (Schedule Send): counted from when it goes out.
+  {
+    const startsAt = local(2026, 12, 11, 8); // Friday 8:00
+    const schedule = { id: "s1", messageIds: ["s1@example.com"], sendAt: startsAt, sender: "server" };
+    let { ctx, page } = await open(browser, { startsAt, pending: { choice: { n: 3, u: "d" }, note: "", schedule } });
+    const names = await texts(page, "#choices .choice-name");
+    check(`scheduled: names ${names}`, names.join("|") === "In 1 day|In 2 days|In 3 days|In 1 week|In 2 weeks");
+    const dates = await texts(page, "#choices .item-date");
+    check(`scheduled: dates from Friday ${dates}`, dates.join("|") === "Mon 14 Dec|Tue 15 Dec|Wed 16 Dec|Fri 18 Dec|Fri 25 Dec");
+    check(`scheduled: foot ${await page.textContent("#foot")}`, (await page.textContent("#foot")) === "Counted from when the email goes out: Fri 11 Dec, 08:00. Working days only, at 09:00.");
+    check(`scheduled: 'Reminder set' ${await page.textContent("#armed-when")}`, (await page.textContent("#armed-when")) === "Wed 16 Dec, 09:00");
+    await shot(page, "remind-scheduled");
+    await page.click("#opt-pick");
+    check(
+      `scheduled: the picker starts the day after it goes out (${await page.textContent("#date-text")})`,
+      (await page.textContent("#date-text")) === "Sat 12 Dec" && (await page.inputValue("#time-input")) === "09:00"
+    );
+    await page.click("#date-button");
+    await page.click('[data-date="2026-12-11"]');
+    await page.fill("#time-input", "7:30");
+    await page.press("#time-input", "Enter");
+    check(`scheduled: a time before it goes out (${await page.textContent("#pick-hint")})`, (await page.textContent("#pick-hint")) === "Pick a time after the email goes out, Fri 11 Dec, 08:00.");
+    await page.click("#pick-submit");
+    check("…isn't sent", !(await lastOf(page, "setChoice")));
+    await page.fill("#time-input", "15:00");
+    await page.press("#time-input", "Enter");
+    check("…but one after it is fine", (await page.textContent("#pick-hint")) === "Reminds you Fri 11 Dec, 15:00 if nobody has replied.");
+    await page.evaluate(at => (window.__setChoiceReply = { ok: false, beforeSend: at }), startsAt);
+    await page.click("#pick-submit");
+    check(`refused by the add-on all the same: told (${await page.textContent("#status")})`, (await page.textContent("#status")) === "Pick a time after the email goes out, Fri 11 Dec, 08:00.");
+    await ctx.close();
+    ({ ctx, page } = await open(browser, { startsAt: NOW.getTime() - 60 * 1000, pending: null }));
+    check("its time has passed: counted from now, as usual", (await texts(page, "#choices .choice-name"))[0] === "Tomorrow" && (await page.textContent("#foot")) === "Counted from when the email goes out. Working days only, at 09:00.");
     await ctx.close();
   }
 

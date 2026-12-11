@@ -8,11 +8,12 @@ Made by [bumu.studio](https://bumu.studio), built with
 [Claude Code](https://claude.com/claude-code). A companion to
 [Schedule Send](https://github.com/Bumu72/thunderbird-schedule-send).
 
-> **Work in progress.** This is step 4 of 6 (see [PLAN.md](PLAN.md)).
+> **Work in progress.** This is step 5 of 6 (see [PLAN.md](PLAN.md)).
 > Replies are noticed, reminders become due when nobody replies, you can set
-> them on emails you already sent, snooze them, mark them done, write a
-> follow-up, see them all in a full list, and change how it all works in the
-> settings. Still to come: working with Schedule Send (step 5).
+> them on emails you already sent or schedule with Schedule Send, snooze them,
+> mark them done, write a follow-up, see them all in a full list, and change
+> how it all works in the settings. Still to come: a couple of weeks of use,
+> then publishing on addons.thunderbird.net (step 6).
 
 ## Install
 
@@ -45,6 +46,29 @@ change the choice, add a note ("What are you waiting for?"), or click
 
 The countdown starts when you send the email. If you close the window
 without sending, the reminder is dropped.
+
+### Scheduled emails
+
+With [Schedule Send](https://github.com/Bumu72/thunderbird-schedule-send) 1.8
+or newer, the reminder stays with an email you schedule, and the countdown
+starts when the email goes out:
+
+- **Thunderbird sends it:** from when Schedule Send sends it.
+- **Your server sends it:** from the scheduled time. Schedule Send 1.8's
+  server script keeps the email's Message-ID, so replies are recognised
+  straight away. With an older script, the email goes out with a new
+  Message-ID: Reply Reminder finds the copy your server saved in Sent (same
+  subject and recipients) and uses its Message-ID. It looks for that copy for
+  three days.
+
+In the Remind popup of a scheduled email the choices count from when it goes
+out ("In 1 day" instead of "Tomorrow"), and a picked time must be after that.
+Open a scheduled email to see or change its reminder; closing it keeps the
+change. Moving it back to Drafts or deleting it drops the reminder. It appears
+in your reminders once the email has gone out.
+
+The settings page shows under **Setup** whether Schedule Send is connected.
+With an older Schedule Send, scheduling an email drops its reminder.
 
 Remind starts off for every new email. If you'd rather have it on, turn on
 **Turn on Remind for every new email** in the settings and choose which
@@ -170,12 +194,17 @@ Every change is saved as you make it and applies right away.
 - **Replies:** what counts as a reply, and whether a bounce makes the reminder
   due right away.
 - **History:** how long replied and done reminders are kept.
+- **Setup:** checking replies in other folders, and whether Schedule Send is
+  connected.
 - **For testing:** a test mode where each day counts as one minute.
 
 ## Privacy
 
 - Reminders are kept by Thunderbird on this computer. The add-on makes no
   network requests and collects no data.
+- With Schedule Send installed, the two add-ons tell each other about
+  scheduled emails (their subject, recipients and Message-ID) inside
+  Thunderbird, and accept such messages only from each other.
 - Nothing is added to the emails you send: no text, no hidden header.
 - To recognise replies, it reads the headers of new emails, and of emails
   with the same subject when it looks for replies that are already there. It
@@ -199,14 +228,15 @@ Every change is saved as you make it and applies right away.
 | `notifications` | The notification when a reminder is due, if you turn it on. |
 | `storage` | Keep your reminders. |
 
-Later steps add a few more, each explained in [PLAN.md](PLAN.md).
+Working with Schedule Send needs no extra permission.
 
 ## Files
 
 ```
 manifest.json        add-on manifest (Manifest V3)
-background/          keeps reminders (store.js), recognises replies (replies.js), and notices
-                     sent emails, new mail and due reminders (background.js)
+background/          keeps reminders (store.js), recognises replies (replies.js), notices
+                     sent emails, new mail and due reminders (background.js), and keeps
+                     reminders on emails scheduled with Schedule Send (schedule-send.js)
 compose/             the Remind popup in the compose window
 display/             the Remind popup for emails you already sent: above an email, or in the
                      window from the right-click menu

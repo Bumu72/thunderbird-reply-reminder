@@ -21,12 +21,13 @@ const check = (name, cond) => {
  * and Themes); `older` is how many history reminders the background counts as
  * older than a shorter history.
  */
-async function open(browser, { stored, scheme = "light", width = 760, height = 900, where = "", older = 0, tab = { id: 55, type: "content" } } = {}) {
+async function open(browser, { stored, scheme = "light", width = 760, height = 900, where = "", older = 0, tab = { id: 55, type: "content" }, scheduleSend = null } = {}) {
   const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width, height }, locale: "en-GB", timezoneId: "Europe/Berlin" });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
   const handler = `message => {
     if (message.type === "historyOlderThan") return { count: window.__older ?? ${older} };
+    if (message.type === "scheduleSend") return ${JSON.stringify(scheduleSend ?? { connected: false, version: null })};
     return { ok: true };
   }`;
   await page.addInitScript(fakeMessenger({ handler, tab, local: stored ? { settings: stored } : {} }));
@@ -67,6 +68,13 @@ const settle = page => page.waitForTimeout(30);
         JSON.stringify({ badge: true, tagNoReply: true, tagWaiting: false, notify: false, remindByDefault: false, workingDaysOnly: true, bounceDue: true, testMode: false })
     );
     check("the button opens the popup", await page.isChecked('input[name="clickOpens"][value="popup"]'));
+    await page.waitForFunction(() => document.getElementById("schedule-send-state").textContent !== "Checking…");
+    check(`Schedule Send not there: ${await page.textContent("#schedule-send-state")}`, (await page.textContent("#schedule-send-state")) === "Not connected");
+    check(
+      "…says what that means",
+      (await page.textContent("#schedule-send-desc")).startsWith("Only matters if you schedule emails with Schedule Send. With version 1.8 or newer,")
+    );
+    check("…asked the add-on", (await sent(page)).some(m => m.type === "scheduleSend"));
     check("the list opens in a window", await page.isChecked('input[name="listOpensIn"][value="window"]'));
     check(`choices: ${await values(page)}`, (await values(page)).join() === "1d,2d,3d,1w,2w");
     check(
@@ -382,6 +390,21 @@ const settle = page => page.waitForTimeout(30);
     await page.selectOption("#history", "90");
     await page.waitForSelector("#history-confirm:not([hidden])");
     await shot(page, "settings-dark");
+    await ctx.close();
+  }
+
+  // Schedule Send 1.8 installed.
+  {
+    const { ctx, page } = await open(browser, { scheduleSend: { connected: true, version: "1.8.0" } });
+    await page.waitForFunction(() => document.getElementById("schedule-send-state").textContent === "Connected");
+    check("Schedule Send there: Connected", await page.$eval("#schedule-send-state", el => el.classList.contains("on")));
+    check(
+      `…and what it does: ${await page.textContent("#schedule-send-desc")}`,
+      (await page.textContent("#schedule-send-desc")) ===
+        "Reminders on scheduled emails start when the email is actually sent, whether Thunderbird or your server sends it."
+    );
+    await page.$eval("#h-setup", el => el.scrollIntoView());
+    await page.screenshot({ path: `${SHOTS}/settings-setup.png`, clip: await page.$eval("#h-setup", el => { const r = el.closest(".card").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }) });
     await ctx.close();
   }
 
