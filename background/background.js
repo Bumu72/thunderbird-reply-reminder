@@ -159,6 +159,7 @@ async function recordSent(tab, info) {
         cc: await parseAddresses(copy ? copy.ccList : details.cc),
         bcc: await parseAddresses(copy ? copy.bccList : details.bcc),
         identityId: details.identityId ?? null,
+        from: (await senderOf(copy)) ?? (await parseAddresses(details.from))[0] ?? null,
         sentAt,
         dueAt: T.dueFor(pending.choice, new Date(sentAt), settings).getTime(),
         choice: pending.choice,
@@ -1450,6 +1451,26 @@ async function openFollowUps() {
 // ---------------------------------------------------------------------------
 // Requests from the popups
 
+/**
+ * Reminders as the Reminders popup and the full list show them, each with the
+ * address it was sent from (`from`). Reminders made before 0.5.1 only know
+ * their identity, so its address stands in; if that identity is gone, the
+ * address stays unknown. `showFrom`: there's more than one address it could
+ * be, so the pages show it.
+ */
+async function forPages(reminders) {
+  const identities = await messenger.identities.list().catch(() => []);
+  const byId = new Map(identities.map(identity => [identity.id, identity]));
+  const shown = reminders.map(r => {
+    const identity = r.from?.email ? null : byId.get(r.identityId);
+    return identity?.email ? { ...r, from: { name: identity.name || "", email: identity.email } } : r;
+  });
+  const addresses = new Set(
+    [...identities.map(identity => identity.email), ...shown.map(r => r.from?.email)].filter(Boolean).map(email => email.toLowerCase())
+  );
+  return { reminders: shown, showFrom: addresses.size > 1 };
+}
+
 const HANDLERS = {
   // The Remind popup opens: what's set for this email, and the settings.
   async composeState({ tabId }) {
@@ -1520,7 +1541,7 @@ const HANDLERS = {
       await job(processDue);
     }
     const settings = await loadSettings();
-    return { reminders: await ReminderStore.active(), settings, followUps: [...(await openFollowUps()).keys()] };
+    return { ...(await forPages(await ReminderStore.active())), settings, followUps: [...(await openFollowUps()).keys()] };
   },
 
   async open({ id }) {
@@ -1548,7 +1569,7 @@ const HANDLERS = {
       await job(processDue);
     }
     const settings = await loadSettings();
-    return { reminders: await ReminderStore.all(), settings, followUps: [...(await openFollowUps()).keys()] };
+    return { ...(await forPages(await ReminderStore.all())), settings, followUps: [...(await openFollowUps()).keys()] };
   },
 
   // Snooze: due or waiting reminders wait again, until the time chosen.
@@ -1742,6 +1763,7 @@ const HANDLERS = {
           cc: await parseAddresses(message.ccList),
           bcc: await parseAddresses(message.bccList),
           identityId: identityOf(message, identities),
+          from: await senderOf(message),
           sentAt: timeOf(message),
           dueAt,
           choice,

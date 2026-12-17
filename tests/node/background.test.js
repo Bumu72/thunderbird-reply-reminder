@@ -18,6 +18,7 @@ function sentInfo(overrides = {}) {
     headerMessageId: "abc123@example.com",
     details: {
       identityId: "id1",
+      from: "Me <me@example.com>",
       subject: "Offer for the spring catalogue",
       to: ["Anna Weber <anna.weber@example.com>"],
       cc: [],
@@ -27,6 +28,7 @@ function sentInfo(overrides = {}) {
       {
         id: 41,
         headerMessageId: "abc123@example.com",
+        author: "Me <me@example.com>",
         subject: "Offer for the spring catalogue",
         recipients: ["Anna Weber <anna.weber@example.com>"],
         ccList: ['"Marin, Sofia" <sofia.marin@example.com>'],
@@ -89,6 +91,7 @@ function sentInfo(overrides = {}) {
     check("to", r.to.length === 1 && r.to[0].name === "Anna Weber" && r.to[0].email === "anna.weber@example.com");
     check(`cc with a comma in the name: ${JSON.stringify(r.cc)}`, r.cc.length === 1 && r.cc[0].name === "Marin, Sofia");
     check("identity", r.identityId === "id1");
+    check(`from: the copy's sender (${JSON.stringify(r.from)})`, r.from?.name === "Me" && r.from.email === "me@example.com");
     check("sent at send time", r.sentAt === local(2026, 12, 9, 10, 5));
     check("due Mon 14 Dec 09:00", r.dueAt === local(2026, 12, 14, 9));
     check("note", r.note === "Waiting for Anna");
@@ -129,6 +132,49 @@ function sentInfo(overrides = {}) {
     const [r] = (await bg.send({ type: "list" })).reminders;
     check("no copy: brackets removed from the Message-ID", r.messageId === "nocopy@example.com");
     check("no copy: recipients from the details", r.to[0].email === "anna.weber@example.com" && r.cc.length === 0);
+    check(`no copy: the address from the details (${JSON.stringify(r.from)})`, r.from?.email === "me@example.com");
+  }
+
+  // Which of your addresses an email went out from, for the Reminders popup
+  // and the full list.
+  {
+    const identities = [
+      { id: "id1", accountId: "account1", email: "me@example.com", name: "Me" },
+      { id: "id2", accountId: "account2", email: "Office@example.com", name: "Me at the office" },
+    ];
+    const bg = loadBackground({ now: WED_10, identities });
+    await bg.send({ type: "setChoice", tabId: 5, choice: { n: 2, u: "d" } });
+    const info = sentInfo({ headerMessageId: "office1@example.com" });
+    info.details = { ...info.details, identityId: "id2", from: "Me at the office <Office@example.com>" };
+    info.messages[0] = { ...info.messages[0], headerMessageId: "office1@example.com", author: "Me at the office <Office@example.com>" };
+    await bg.messenger.compose.onAfterSend.fire({ id: 5 }, info);
+    // From before 0.5.1: only the identity is known.
+    const older = { id: "older", messageId: "older@example.com", subject: "Older", to: [], cc: [], bcc: [], identityId: "id1", sentAt: WED_10 - 86400000, dueAt: WED_10 + 86400000, choice: { n: 2, u: "d" }, note: "", status: "waiting", createdAt: WED_10 - 86400000 };
+    await bg.send({ type: "restore", reminders: [older, { ...older, id: "gone", messageId: "gone@example.com", identityId: "id9" }] });
+    const listed = await bg.send({ type: "list" });
+    const byId = Object.fromEntries(listed.reminders.map(r => [r.messageId, r]));
+    check(`stored: the address it went out from (${JSON.stringify(byId["office1@example.com"]?.from)})`, byId["office1@example.com"]?.from?.email === "Office@example.com");
+    check(`older reminder: its identity's address (${JSON.stringify(byId["older@example.com"]?.from)})`, byId["older@example.com"]?.from?.email === "me@example.com" && byId["older@example.com"].from.name === "Me");
+    check("…only for the pages, not stored", !bg.messenger.storage.local.dump()["r:older"].from);
+    check("identity gone: no address", !byId["gone@example.com"]?.from);
+    check("two addresses: the pages show which", listed.showFrom === true);
+    const all = await bg.send({ type: "listAll" });
+    check("the full list gets them too", all.showFrom === true && all.reminders.find(r => r.id === "older")?.from?.email === "me@example.com");
+  }
+  {
+    // Two identities with the same address: nothing to tell apart.
+    const identities = [
+      { id: "id1", accountId: "account1", email: "me@example.com", name: "Me" },
+      { id: "id2", accountId: "account2", email: "ME@example.com", name: "Me at work" },
+    ];
+    const bg = loadBackground({ now: WED_10, identities });
+    await bg.send({ type: "setChoice", tabId: 5, choice: { n: 2, u: "d" } });
+    await bg.messenger.compose.onAfterSend.fire({ id: 5 }, sentInfo());
+    const listed = await bg.send({ type: "list" });
+    check("one address: the pages don't show it", listed.showFrom === false && listed.reminders[0].from.email === "me@example.com");
+    // An email from an address that's no longer one of yours makes two.
+    await bg.send({ type: "restore", reminders: [{ ...listed.reminders[0], id: "old", messageId: "old@example.com", identityId: null, from: { name: "Me", email: "old.me@example.com" } }] });
+    check("an old address of yours makes two", (await bg.send({ type: "list" })).showFrom === true);
   }
 
   // Thunderbird doesn't say which email it was (it reports some failed sends

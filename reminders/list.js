@@ -17,6 +17,8 @@ const RELOAD_DELAY_MS = 250;
 const state = {
   reminders: [],
   settings: null,
+  // You send from more than one address: each row says which.
+  showFrom: false,
   filter: "all",
   query: "",
   shown: PAGE,
@@ -71,12 +73,12 @@ function compare(a, b) {
   return endedAt(b) - endedAt(a);
 }
 
-/** Subject, names, addresses and note against what you typed. */
+/** Subject, names, addresses (yours too) and note against what you typed. */
 function matches(r, query) {
   if (!query) {
     return true;
   }
-  const words = [r.subject, r.note, ...everyone(r).flatMap(p => [p.name, p.email])];
+  const words = [r.subject, r.note, r.from?.email, ...everyone(r).flatMap(p => [p.name, p.email])];
   return words.some(word => word && word.toLowerCase().includes(query));
 }
 
@@ -131,6 +133,10 @@ function renderRow(r, now) {
   const subjectButton = row.querySelector(".subject");
   subjectButton.textContent = subject;
   subjectButton.addEventListener("click", () => openEmail(r));
+  const from = row.querySelector(".from");
+  from.textContent = state.showFrom && r.from?.email ? t("fromAddress", r.from.email) : "";
+  from.title = from.textContent ? person(r.from) : "";
+  from.hidden = !from.textContent;
   const to = recipientsLine(r);
   row.querySelector(".to").textContent = to;
   row.querySelector(".to").hidden = !to;
@@ -277,6 +283,7 @@ async function load() {
   T.setDateFormat(response.settings.dateFormat);
   T.setTimeFormat(response.settings.timeFormat);
   state.reminders = response.reminders || [];
+  state.showFrom = Boolean(response.showFrom);
   state.followUps = new Set(response.followUps || []);
   render();
 }

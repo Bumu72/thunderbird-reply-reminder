@@ -318,6 +318,7 @@ function scheduleSend({ scheduledIds = [], openIds = [], version = "1.8.0" } = {
     );
     check("…with its note, subject and recipients", reminder.note === "Call if no answer" && reminder.subject === SUBJECT && reminder.to[0].email === "anna.weber@example.com");
     check("…knowing its copy in Sent", reminder.copyFolderId === SENT.id && !reminder.lookForCopy);
+    check(`…and the address it went out from (${JSON.stringify(reminder.from)})`, reminder.from?.email === "me@example.com");
     check("…and no longer waits with the scheduled email", (await scheduled(bg)).length === 0);
     check("the next check is when it's due", bg.alarms["next-due"]?.when === WED16_9);
     bg.clock.now = FRI_8 + 3 * HOUR;

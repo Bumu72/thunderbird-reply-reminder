@@ -305,6 +305,7 @@ body.page {
   text-decoration: underline;
 }
 
+.from,
 .to {
   display: block;
   margin-top: 2px;

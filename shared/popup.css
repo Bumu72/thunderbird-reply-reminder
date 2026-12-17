@@ -751,6 +751,7 @@ body.reminders {
   overflow-wrap: break-word;
 }
 
+.rem-from,
 .rem-to,
 .rem-when {
   color: var(--muted);

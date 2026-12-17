@@ -350,6 +350,13 @@
       "count": { "content": "$2", "example": "2" }
     }
   },
+  "fromAddress": {
+    "message": "From $ADDRESS$",
+    "description": "Which of your addresses the email went out from. Shown above the To line when you have more than one address.",
+    "placeholders": {
+      "address": { "content": "$1", "example": "office@example.com" }
+    }
+  },
   "noSubject": {
     "message": "(no subject)",
     "description": "Shown for an email without a subject."

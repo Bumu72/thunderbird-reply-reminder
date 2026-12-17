@@ -150,6 +150,7 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     check("it's marked as set on a sent email", r.mode === "sent" && r.createdAt === WED_10 && r.status === "waiting");
     check("it knows the email's folder and Message-ID", r.copyFolderId === SENT.id && r.messageId === "s1@example.com");
     check("it knows the identity the email came from", r.identityId === "id1");
+    check(`…and the address it went out from (${JSON.stringify(r.from)})`, r.from?.name === "Me" && r.from.email === "me@example.com");
     check("it has the recipients", r.to[0].email === "anna.weber@example.com");
     check("it has the note", r.note === "Waiting for the photos");
     check("no replies were there", Array.isArray(r.earlierReplies) && r.earlierReplies.length === 0);

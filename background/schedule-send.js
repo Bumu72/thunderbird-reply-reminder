@@ -390,6 +390,8 @@ async function startScheduledReminder(id, sentCopy) {
         cc: record.cc ?? [],
         bcc: record.bcc ?? [],
         identityId: record.identityId ?? null,
+        // Without the copy in Sent, the pages show the identity's address.
+        from: await senderOf(sentCopy),
         sentAt,
         dueAt: T.dueFor(record.choice, new Date(sentAt), settings).getTime(),
         choice: record.choice,

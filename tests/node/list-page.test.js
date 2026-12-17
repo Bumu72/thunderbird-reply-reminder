@@ -15,7 +15,9 @@ const local = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime
 const SETTINGS = S.normalize({ dateFormat: "d-mon", timeFormat: "24h" });
 
 const person = (name, email) => ({ name, email });
-const base = { cc: [], bcc: [], note: "", choice: { n: 2, u: "d" } };
+const ME = person("Me", "me@example.com");
+const OFFICE = person("Me at the office", "office@example.com");
+const base = { cc: [], bcc: [], note: "", choice: { n: 2, u: "d" }, from: ME };
 const REMINDERS = [
   {
     ...base,
@@ -69,6 +71,7 @@ const REMINDERS = [
     id: "carmen",
     messageId: "carmen@example.com",
     subject: "Venue booking for March",
+    from: OFFICE,
     to: [person("", "carmen.ruiz@example.com")],
     sentAt: local(2026, 12, 8, 12),
     dueAt: local(2026, 12, 16, 9),
@@ -93,6 +96,7 @@ const REMINDERS = [
     id: "paula",
     messageId: "paula@example.com",
     subject: "Insurance documents",
+    from: OFFICE,
     to: [person("Paula Neumann", "paula.neumann@example.com")],
     sentAt: local(2026, 11, 17, 10),
     dueAt: local(2026, 11, 24, 9),
@@ -101,8 +105,10 @@ const REMINDERS = [
     endedAt: local(2026, 11, 27, 11),
   },
   {
-    // From before the history: replied, without endedAt.
+    // From before the history: replied, without endedAt, and from an
+    // identity that's gone.
     ...base,
+    from: undefined,
     id: "tomas",
     messageId: "tomas@example.com",
     subject: "",
@@ -122,7 +128,7 @@ const check = (name, cond) => {
 };
 
 // The fake background keeps the reminders in the page.
-async function open(browser, { reminders = REMINDERS, settings = SETTINGS, scheme = "light", openOk = true, width = 1100, inWindow = false, followUps = [], followUpResult = { ok: true } } = {}) {
+async function open(browser, { reminders = REMINDERS, settings = SETTINGS, scheme = "light", openOk = true, width = 1100, inWindow = false, followUps = [], followUpResult = { ok: true }, showFrom = true } = {}) {
   const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width, height: 800 }, locale: "en-GB", timezoneId: "Europe/Berlin" });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
@@ -137,7 +143,7 @@ async function open(browser, { reminders = REMINDERS, settings = SETTINGS, schem
       return before;
     };
     switch (message.type) {
-      case "listAll": return { reminders: window.__store, settings, followUps: ${JSON.stringify(followUps)} };
+      case "listAll": return { reminders: window.__store, settings, followUps: ${JSON.stringify(followUps)}, showFrom: ${showFrom} };
       case "followUp": return ${JSON.stringify(followUpResult)};
       case "openSettings": return { ok: true };
       case "snooze": {
@@ -205,6 +211,10 @@ const row = id => `#rows tr[data-id="${id}"]`;
     const elena = row("elena");
     check("subject", (await page.textContent(`${elena} .subject`)) === "Photos for the brochure");
     check("name and address", (await page.textContent(`${elena} .to`)) === "To Elena Popescu <elena.popescu@example.com>");
+    check(`the address you sent it from: ${await page.textContent(`${elena} .from`)}`, (await page.textContent(`${elena} .from`)) === "From me@example.com");
+    check("…with your name in its tooltip", (await page.getAttribute(`${elena} .from`, "title")) === "Me <me@example.com>");
+    check("…another address", (await page.textContent(`${row("carmen")} .from`)) === "From office@example.com");
+    check("…none if unknown", await page.isHidden(`${row("tomas")} .from`));
     check(`sent: ${await page.textContent(`${elena} .col-sent`)}`, (await page.textContent(`${elena} .col-sent`)) === "Mon 7 Dec");
     check(`remind on: ${await page.textContent(`${elena} .col-remind`)}`, (await page.textContent(`${elena} .col-remind`)) === "Wed 9 Dec, 09:00");
     check("status: Due", (await page.textContent(`${elena} .pill`)) === "Due" && (await page.getAttribute(`${elena} .pill`, "class")) === "pill pill-due");
@@ -237,6 +247,8 @@ const row = id => `#rows tr[data-id="${id}"]`;
     check("search an address, any case", (await ids(page)).join() === "elena");
     await page.fill("#search", "printer");
     check("search a note", (await ids(page)).join() === "elena");
+    await page.fill("#search", "Office@Example");
+    check(`search the address you sent from: ${await ids(page)}`, (await ids(page)).join() === "carmen,paula");
     await page.fill("#search", "nobody at all");
     check("nothing found: said so", (await page.isVisible("#no-match")) && (await page.isHidden("#table-wrap")));
     await page.fill("#search", "");
@@ -472,6 +484,14 @@ const row = id => `#rows tr[data-id="${id}"]`;
     await page.click("#bulk-follow");
     await page.waitForFunction(() => !document.getElementById("status").hidden);
     check(`follow-up ${reason}: told (${await page.textContent("#status")})`, (await page.textContent("#status")) === text);
+    await ctx.close();
+  }
+
+  {
+    // Sending from one address only: nothing to tell apart.
+    const { ctx, page } = await open(browser, { showFrom: false });
+    check("one address: no From lines", (await page.$$eval("#rows .from", els => els.length === 8 && els.every(el => el.hidden))));
+    check("…the recipients as before", (await page.textContent(`${row("elena")} .to`)) === "To Elena Popescu <elena.popescu@example.com>");
     await ctx.close();
   }
 

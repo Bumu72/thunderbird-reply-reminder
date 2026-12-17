@@ -13,6 +13,8 @@ const TOAST_MS = 8000;
 const state = {
   reminders: [],
   settings: null,
+  // You send from more than one address: each reminder says which.
+  showFrom: false,
   // The reminders with a follow-up being written.
   followUps: new Set(),
   // The reminders as they were before the last Snooze, Done or remove, until
@@ -75,12 +77,16 @@ function hintsFor(reminder, now) {
   return hints;
 }
 
-/** Subject, recipients, dates, note and hints, into the item's text part. */
+/** Subject, your address, recipients, dates, note and hints, into the item's text part. */
 function fillText(item, part, reminder, now) {
   const due = reminder.status === "due";
   const subject = reminder.subject || t("noSubject");
   item.querySelector(".rem-subject").textContent = subject;
   item.querySelector(".rem-subject").title = subject;
+  const from = item.querySelector(".rem-from");
+  from.textContent = state.showFrom && reminder.from?.email ? t("fromAddress", reminder.from.email) : "";
+  from.title = from.textContent ? person(reminder.from) : "";
+  from.hidden = !from.textContent;
   const to = [recipientsLine(reminder), reminder.autoReply ? t("autoReplyIgnored") : ""].filter(Boolean).join(" · ");
   item.querySelector(".rem-to").textContent = to;
   item.querySelector(".rem-to").title = to;
@@ -186,6 +192,7 @@ async function load() {
   T.setDateFormat(response.settings.dateFormat);
   T.setTimeFormat(response.settings.timeFormat);
   state.reminders = response.reminders || [];
+  state.showFrom = Boolean(response.showFrom);
   state.followUps = new Set(response.followUps || []);
   render();
 }

@@ -303,6 +303,7 @@ const RPC_COMMANDS = {
     const items = list =>
       [...doc.querySelectorAll(`#${list} .rem`)].map(li => ({
         subject: li.querySelector(".rem-subject").textContent,
+        from: li.querySelector(".rem-from").hidden ? null : li.querySelector(".rem-from").textContent,
         to: li.querySelector(".rem-to").textContent,
         when: li.querySelector(".rem-when").textContent,
         note: li.querySelector(".rem-note").hidden ? null : li.querySelector(".rem-note").textContent,

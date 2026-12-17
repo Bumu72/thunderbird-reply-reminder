@@ -118,6 +118,7 @@ def main():
         check("cc: name and address", rem.get("cc") == [{"name": "Sofia Marin", "email": "sofia.marin@example.com"}], rem.get("cc"))
         check("note", rem.get("note") == "Waiting for Anna to confirm the offer", rem)
         check("identity", rem.get("identityId") == "id5", rem)
+        check("the address it went out from", rem.get("from") == {"name": "Test User", "email": "user@example.com"}, rem.get("from"))
         check("counted from sending", started * 1000 - 2000 <= rem.get("sentAt", 0) <= time.time() * 1000 + 2000, rem)
         check("due 3 working days later at 9:00", rem.get("dueAt") == at_nine(due["In 3 days"]), (rem.get("dueAt"), at_nine(due["In 3 days"])))
         check("waiting, sent right away", rem.get("status") == "waiting" and rem.get("mode") == "sendNow", rem)
@@ -179,6 +180,7 @@ def main():
         first = (listed.get("due") or [{}])[0]
         check("due: subject", first.get("subject") == "Offer for the spring catalogue", first)
         check("due: name and address", first.get("to") == "To Anna Weber <anna.weber@example.com> and 1 more", first)
+        check("due: which of your two addresses it went out from", first.get("from") == "From user@example.com", first)
         check("due: since when", (first.get("when") or "").startswith(f"No reply since {us_date(today)}"), first)
         check("due: note", first.get("note") == "“Waiting for Anna to confirm the offer”", first)
         waiting = (listed.get("waiting") or [{}])[0]

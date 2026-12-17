@@ -170,6 +170,19 @@ building and testing against Thunderbird 153 ESR.
   colour instead, such as the counts on the filter buttons. Disabled buttons
   still fade with `opacity`, so they only go missing from test screenshots.
 
+## Which address you sent from
+
+- **A reminder notes the address its email went out from** (`from`): the
+  copy's sender in `compose.onAfterSend` (else the compose details' `from`),
+  the email's author for a reminder set on a sent email, and the copy in Sent
+  for an email your server sent. That's the real address, even if you edited
+  the From field. Reminders made before 0.5.1 only have `identityId`: for
+  them `forPages` puts in that identity's address when the pages ask, without
+  storing it. If the identity has been deleted, the address stays unknown.
+- **The pages only show it when it tells something apart** (`showFrom`):
+  when your identities, together with the reminders' own addresses, make more
+  than one address. Two identities with the same address count as one.
+
 ## Settings
 
 - **The settings page saves every change at once** (`storage.local`,

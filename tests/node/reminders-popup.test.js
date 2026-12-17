@@ -19,6 +19,7 @@ const REMINDERS = [
     id: "r-anna",
     messageId: "anna@example.com",
     subject: "Offer for the spring catalogue",
+    from: person("Me", "me@example.com"),
     to: [person("Anna Weber", "anna.weber@example.com")],
     cc: [person("Sofia Marin", "sofia.marin@example.com"), person("", "giulia.conti@example.com")],
     bcc: [],
@@ -32,6 +33,7 @@ const REMINDERS = [
     id: "r-elena",
     messageId: "elena@example.com",
     subject: "Photos for the brochure",
+    from: person("Me", "me@example.com"),
     to: [person("Elena Popescu", "elena.popescu@example.com")],
     cc: [],
     bcc: [],
@@ -48,6 +50,7 @@ const REMINDERS = [
     id: "r-sofia",
     messageId: "sofia@example.com",
     subject: "Contract renewal 2027",
+    from: person("Me", "me@example.com"),
     to: [person("Sofia Marin", "sofia.marin@example.com"), person("Giulia Conti", "giulia.conti@example.com")],
     cc: [],
     bcc: [],
@@ -64,6 +67,7 @@ const REMINDERS = [
     id: "r-carmen",
     messageId: "carmen@example.com",
     subject: "Venue booking for March",
+    from: person("Me at the office", "office@example.com"),
     to: [person("", "carmen.ruiz@example.com")],
     cc: [],
     bcc: [],
@@ -97,7 +101,7 @@ const check = (name, cond) => {
 
 // The fake background keeps the reminders in the page, so Snooze, Done, remove
 // and Undo work.
-async function open(browser, { reminders = REMINDERS, scheme = "light", openOk = true, actionsOk = true, followUps = [], followUpResult = { ok: true } } = {}) {
+async function open(browser, { reminders = REMINDERS, scheme = "light", openOk = true, actionsOk = true, followUps = [], followUpResult = { ok: true }, showFrom = true } = {}) {
   const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width: 360, height: 600 }, locale: "en-GB", timezoneId: "Europe/Berlin" });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
@@ -115,7 +119,7 @@ async function open(browser, { reminders = REMINDERS, scheme = "light", openOk =
       return { ok: false };
     }
     switch (message.type) {
-      case "list": return { reminders: window.__store.filter(r => r.status === "due" || r.status === "waiting"), settings, followUps: ${JSON.stringify(followUps)} };
+      case "list": return { reminders: window.__store.filter(r => r.status === "due" || r.status === "waiting"), settings, followUps: ${JSON.stringify(followUps)}, showFrom: ${showFrom} };
       case "snooze": {
         if (message.choice.at && message.choice.at < Date.now()) return { ok: false, past: true };
         const dueAt = ReminderTime.dueFor(message.choice, new Date(), settings).getTime();
@@ -173,6 +177,12 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     check(`due items, the latest first: ${await texts(page, "#due-list .rem-subject")}`, (await texts(page, "#due-list .rem-subject")).join("|") === "Photos for the brochure|Contract renewal 2027");
     check("due items marked", (await page.$$eval("#due-list .rem", els => els.every(el => el.classList.contains("due")))));
     check("due: name and address", (await page.textContent("#due-list .rem:nth-child(1) .rem-to")) === "To Elena Popescu <elena.popescu@example.com>");
+    check(`due: the address you sent it from: ${await page.textContent("#due-list .rem:nth-child(1) .rem-from")}`, (await page.textContent("#due-list .rem:nth-child(1) .rem-from")) === "From me@example.com");
+    check("…with your name in its tooltip", (await page.getAttribute("#due-list .rem:nth-child(1) .rem-from", "title")) === "Me <me@example.com>");
+    check(
+      "…between the subject and the recipients",
+      await page.$eval("#due-list .rem:nth-child(1) .rem-from", el => el.previousElementSibling.classList.contains("rem-subject") && el.nextElementSibling.classList.contains("rem-to"))
+    );
     check(`due: when ${await page.textContent("#due-list .rem-when")}`, (await page.textContent("#due-list .rem-when")) === "No reply since Mon 7 Dec · due Wed 9 Dec, 09:00");
     check("due: note", (await page.textContent("#due-list .rem-note")) === "“Waiting for the final photo selection”");
     const hints = await texts(page, "#due-list .rem-hint");
@@ -194,6 +204,8 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
       to.join("|") === "To Anna Weber <anna.weber@example.com> and 2 more|To carmen.ruiz@example.com · auto-reply ignored|To Tomás Ortega <tomas.ortega@example.com>"
     );
     check("no hints while nothing happened", (await page.$$("#waiting-list .rem-hint")).length === 0);
+    const from = await page.$$eval("#waiting-list .rem-from", els => els.map(el => (el.hidden ? null : el.textContent)));
+    check(`waiting: each from its address, none if unknown: ${from}`, from.join("|") === "From me@example.com|From office@example.com|");
     const when = await texts(page, "#waiting-list .rem-when");
     check(`waiting: when ${when[0]}`, when[0] === "Sent Tue 8 Dec · reminds you Fri 11 Dec, 09:00");
     check("no note, no line", await page.isHidden("#waiting-list .rem:nth-child(1) .rem-note"));
@@ -226,6 +238,14 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     await page.click("#due-list .rem:nth-child(1) .act-open");
     check("Open sends open", (await sent(page)).some(m => m.type === "open" && m.id === "r-elena"));
     check("popup closes after opening", await page.evaluate(() => window.__closed));
+    await ctx.close();
+  }
+
+  {
+    // Sending from one address only: nothing to tell apart.
+    const { ctx, page } = await open(browser, { showFrom: false });
+    check("one address: no From lines", (await page.$$eval(".rem-from", els => els.every(el => el.hidden))) && (await page.$$(".rem-from")).length === 5);
+    check("…the recipients as before", (await page.textContent("#due-list .rem:nth-child(1) .rem-to")) === "To Elena Popescu <elena.popescu@example.com>");
     await ctx.close();
   }
 

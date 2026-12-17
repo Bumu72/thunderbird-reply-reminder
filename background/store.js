@@ -11,6 +11,9 @@
  *   subject
  *   to, cc, bcc [{ name, email }]
  *   identityId  the identity you sent it from
+ *   from        { name, email }: the address it went out from, or null if
+ *               unknown. Reminders made before 0.5.1 don't have it; the
+ *               pages then show the identity's address (forPages)
  *   sentAt      when it went out (ms)
  *   dueAt       when it becomes due if nobody replies (ms)
  *   choice      what you picked: { n, u } or { at } (see shared/time.js)

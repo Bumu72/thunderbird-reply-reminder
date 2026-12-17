@@ -132,6 +132,8 @@ All six screens are in the mockup:
 6. Settings.
 
 Wherever a person is named, their email address is shown next to the name.
+If you send from more than one address, each reminder also says which one
+it went out from.
 
 ## 4. Settings and their defaults
 

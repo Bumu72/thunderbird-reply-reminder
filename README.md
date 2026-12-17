@@ -93,7 +93,8 @@ choices, counted from now rather than from when you sent the email.
 ## Your reminders
 
 Click **Reminders** in the main window for a quick look: what's due, and what's
-still waiting for a reply.
+still waiting for a reply. If you send from more than one address, each
+reminder also says which one it went out from ("From office@example.com").
 
 - A due reminder offers **Open**, **Write follow-up**, **Snooze** and
   **Done**. Snooze lets you choose Tomorrow, In 3 days, In 1 week, or Pick
@@ -109,8 +110,8 @@ the window opens at the size and place you left it. In the settings you can
 open it in a tab instead, where Thunderbird shows an address bar above it, or
 have the Reminders button open the full list straight away.
 
-- Search by subject, recipient or note, and show **All**, **Due**, **Waiting**
-  or **History**.
+- Search by subject, recipient, note or the address you sent from, and show
+  **All**, **Due**, **Waiting** or **History**.
 - Tick reminders to **Snooze** them, mark them **Done** or **Remove** them,
   several at once, with Undo. Remove deletes the reminders, never your emails.
   With one ticked, **Write follow-up** is there too.
