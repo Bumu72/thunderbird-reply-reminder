@@ -1,4 +1,4 @@
-/* Reply Reminder – dates and times, shared by the popups and the background script.
+/* Email Reminder – dates and times, shared by the popups and the background script.
  *
  * A reminder choice is either
  *   { n: 3, u: "d" }   3 days after the email goes out (working days, if only those count)

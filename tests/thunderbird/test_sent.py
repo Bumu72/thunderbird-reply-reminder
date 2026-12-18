@@ -255,7 +255,7 @@ def main():
               wait_until(lambda: now(question).get("status") == "replied", 180, 2), now(question))
 
         log = open(os.path.join(WORK, "tb.log"), errors="replace").read()
-        problems = [line for line in log.splitlines() if "Reply Reminder" in line and ("Error" in line or "could not" in line)]
+        problems = [line for line in log.splitlines() if "Email Reminder" in line and ("Error" in line or "could not" in line)]
         check("no errors from the add-on in Thunderbird's log", not problems, problems[:5])
     finally:
         s.close()

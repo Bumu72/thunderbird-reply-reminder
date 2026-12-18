@@ -1,4 +1,4 @@
-# Reply Reminder tests
+# Email Reminder tests
 
 Two kinds of tests:
 
@@ -159,7 +159,7 @@ source next to this repository (or `SCHEDULE_SEND_SRC`), with a small test
 hook (`schedule-send-hook.js`) so the test can schedule emails through it.
 It skips itself if that source isn't there. It checks:
 
-- Reply Reminder sees Schedule Send as connected
+- Email Reminder sees Schedule Send as connected
 - a reminder set while writing waits with the email when it's scheduled, and
   starts when Thunderbird sends it, on the email that went out, counted from
   then; a reply ends it

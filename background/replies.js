@@ -1,4 +1,4 @@
-/* Reply Reminder – recognising replies.
+/* Email Reminder – recognising replies.
  *
  * Plain functions with no Thunderbird calls, so they can be tested on their
  * own. They look at an email's headers as messages.getHeaders() returns them

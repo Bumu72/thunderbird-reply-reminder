@@ -1,5 +1,5 @@
-/* Test-only: added to a test copy of Schedule Send by Reply Reminder's
- * test_schedule_send.py, so Reply Reminder's test channel can drive it
+/* Test-only: added to a test copy of Schedule Send by Email Reminder's
+ * test_schedule_send.py, so Email Reminder's test channel can drive it
  * (scheduling an email, its settings). Never shipped. */
 "use strict";
 /* global scheduleTab, loadEntries, processDue */

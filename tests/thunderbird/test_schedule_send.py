@@ -236,7 +236,7 @@ def main():
         rpc("setSettings", OLD_DEFAULTS)
         check("Thunderbird runs with both add-ons and the test account", any(i["email"] == "user@example.com" for i in identities), identities)
         hello = wait_until(lambda: (lambda a: a if a.get("connected") else None)(rpc("handle", "scheduleSend", {})), 30, 1)
-        check(f"Reply Reminder sees Schedule Send {ss_version}", bool(hello) and hello["version"] == ss_version, hello)
+        check(f"Email Reminder sees Schedule Send {ss_version}", bool(hello) and hello["version"] == ss_version, hello)
         rpc("ss", "setSettings", {"dateFormat": "d-mon"})
 
         # ------------------------------------------------------------ Thunderbird sends it
@@ -351,8 +351,8 @@ def main():
         rpc("scheduledCheck", 35 * 60 * 1000)
         check("at the scheduled time: no reminder starts, and none waits", record("Reopened") is None and reminder("Reopened", False) is None,
               (record("Reopened"), reminder("Reopened", False)))
-        errors = [line for line in open(os.path.join(WORK, "tb.log"), errors="replace") if "Reply Reminder" in line and ("Error" in line or "could not" in line)]
-        check("no errors from Reply Reminder in Thunderbird's log", not errors, errors[:5])
+        errors = [line for line in open(os.path.join(WORK, "tb.log"), errors="replace") if "Email Reminder" in line and ("Error" in line or "could not" in line)]
+        check("no errors from Email Reminder in Thunderbird's log", not errors, errors[:5])
     finally:
         s.close()
         server_smtp.stop()

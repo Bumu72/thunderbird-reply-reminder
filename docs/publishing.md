@@ -1,6 +1,6 @@
 # Publishing a version
 
-How to publish Reply Reminder on GitHub and on
+How to publish Email Reminder on GitHub and on
 [addons.thunderbird.net](https://addons.thunderbird.net) (the add-on site),
 with the texts to paste.
 
@@ -12,19 +12,19 @@ have settled the details.
 
 1. Set `"version"` in `manifest.json`: **1.0.0** for the first public version.
    Put it into `main` and build it: `./build.sh` makes
-   `dist/reply-reminder-<version>.xpi`.
+   `dist/email-reminder-<version>.xpi`.
 2. Run the tests (`tests/run-all.sh`) and Thunderbird's review linter on that
    file. It needs Node.js 24.11 or newer:
 
    ```bash
-   npx @thunderbirdops/webext-linter dist/reply-reminder-<version>.xpi
+   npx @thunderbirdops/webext-linter dist/email-reminder-<version>.xpi
    ```
 
    For 0.5.0 it reports no issues.
 3. **GitHub:** Releases › Draft a new release. Tag `v<version>`, created on
-   publish from `main`; title "Reply Reminder <version>"; the release notes
+   publish from `main`; title "Email Reminder <version>"; the release notes
    below; attach the `.xpi`.
-4. **Add-on site:** search it for "Reply Reminder" first, to see whether the
+4. **Add-on site:** search it for "Email Reminder" first, to see whether the
    name is free. Then Developer Hub › Submit a New Add-on, choose "On this
    site", upload the same `.xpi`, and fill in the fields below. It's plain,
    unminified source with no build tools, so no source code upload is needed.
@@ -36,7 +36,7 @@ its release notes and notes for reviewers.
 
 ## Listing
 
-**Name:** Reply Reminder
+**Name:** Email Reminder
 
 **Summary** (200 of 250 characters):
 
@@ -105,7 +105,7 @@ description says so.
 ## Notes for reviewers
 
 ```
-Reply Reminder uses only Thunderbird's built-in WebExtension APIs, no Experiment. The package is the plain, unminified source with no third-party libraries; build.sh only zips the files. Source: https://github.com/Bumu72/thunderbird-reply-reminder
+Email Reminder uses only Thunderbird's built-in WebExtension APIs, no Experiment. The package is the plain, unminified source with no third-party libraries; build.sh only zips the files. Source: https://github.com/Bumu72/thunderbird-reply-reminder
 
 Files not reached from manifest.json: reminders/list.html, with list.js and list.css, is the full list of reminders. openPage("list") in background/background.js opens it at run time, in a window (windows.create) or a tab (tabs.create).
 
@@ -131,5 +131,5 @@ First version.
 ```markdown
 First version: reminds you when nobody replies to an email you sent.
 
-Requires Thunderbird 153 or newer. To install, download `reply-reminder-1.0.0.xpi` below, then in Thunderbird open ≡ → Add-ons and Themes → ⚙ → Install Add-on From File…
+Requires Thunderbird 153 or newer. To install, download `email-reminder-1.0.0.xpi` below, then in Thunderbird open ≡ → Add-ons and Themes → ⚙ → Install Add-on From File…
 ```

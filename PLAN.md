@@ -1,11 +1,11 @@
-# Reply Reminder: plan for version 1
+# Email Reminder: plan for version 1
 
 Draft for your OK, December 9, 2026.
 Clickable mockup: https://claude.ai/artifact/9EJKZfCRmzfUL88nXsgwTW
 
 ## 1. What it does
 
-Reply Reminder reminds you when nobody replies to an email you sent. You turn
+Email Reminder reminds you when nobody replies to an email you sent. You turn
 it on for a single email, either while writing it (the **Remind** button) or
 afterwards (right-click a sent email). If no reply has arrived by the time you
 picked, the reminder becomes due and shows up in Thunderbird.
@@ -176,16 +176,16 @@ it went out from.
 
 ## 6. Working with Schedule Send
 
-Schedule Send 1.8 tells Reply Reminder when you schedule, reopen,
+Schedule Send 1.8 tells Email Reminder when you schedule, reopen,
 reschedule or cancel a scheduled email, and when it sends one. If Reply
 Reminder isn't installed, Schedule Send works exactly as it does now.
 
-- **When Thunderbird sends:** right after sending, Reply Reminder learns
+- **When Thunderbird sends:** right after sending, Email Reminder learns
   which email went out, and the countdown starts. Schedule Send opens the
-  scheduled email in a compose window to send it; it tells Reply Reminder that
+  scheduled email in a compose window to send it; it tells Email Reminder that
   this window is one of its own, so the reminder chosen when you scheduled the
   email applies, not "Remind on for every new email".
-- **When your server sends:** Thunderbird isn't involved, so Reply Reminder
+- **When your server sends:** Thunderbird isn't involved, so Email Reminder
   has to know beforehand how the email will be identified. Today the server
   gives every email a new ID when it sends it. The change: the server keeps
   the ID that Schedule Send already gives the scheduled draft. That's a
@@ -287,12 +287,12 @@ branch in thunderbird-reply-reminder.
 - Other users need "check all folders for new messages" if their server
   files replies into other folders. The add-on can't change that setting
   itself.
-- The name "Reply Reminder" still has to be checked on addons.thunderbird.net
-  before publishing.
+- The name "Email Reminder" still has to be checked on addons.thunderbird.net
+  before publishing: another add-on there is called "Email Reminders".
 - An email your server sends counts as sent at its scheduled time, even if
   the server sent it later (for example, it was down for a while).
 - With Schedule Send's older server script (before 1.8), the email goes out
-  with a new Message-ID. Reply Reminder learns it from the copy in Sent, so
+  with a new Message-ID. Email Reminder learns it from the copy in Sent, so
   Thunderbird must see that folder; until then, a reply is only found by the
   last search before the reminder becomes due.
 - Write follow-up is Thunderbird's Reply all on your own email. If one of your
@@ -302,7 +302,7 @@ branch in thunderbird-reply-reminder.
 ## 11. Next: reminders on any email
 
 Draft for your OK, December 18, 2026, from our brainstorm. Steps 1 and 2 are
-in 0.6.0; the name is still open. Thunderbird has
+in 0.6.0, step 3 (the name) in 0.6.1. Thunderbird has
 nothing like Outlook's Follow Up flag ("remind me about this email in a
 week"); this adds it to the same add-on.
 
@@ -339,18 +339,19 @@ week"); this adds it to the same add-on.
 
 ### Name
 
-- "Reply Reminder" no longer covers what it does, and the add-on isn't
-  published yet, so this is the time to rename it. "Email Reminders" is taken:
-  another add-on on addons.thunderbird.net has that name. The new name goes
-  into the add-on's texts, the README, the publishing texts and Schedule
-  Send's mention of it; you rename the repository on GitHub.
+- **Email Reminder**, from December 18, 2026: the old name, "Reply
+  Reminder", no longer covered what it does. Another add-on on
+  addons.thunderbird.net is called "Email Reminders": see how the add-on site
+  takes the name before you submit. The name is in the add-on's texts, the
+  README, the publishing texts and Schedule Send's mention of it. The add-on
+  keeps its ID, so your reminders, settings and tags stay. You rename the
+  repository on GitHub (thunderbird-email-reminder); links to the old name
+  keep working.
 
-### Open questions
+### Settled
 
-1. The name.
-
-Settled: no tag while it waits, and a "Reminder" tag (orange) once it's due,
-with the same setting as No reply.
+- No tag while it waits, and a "Reminder" tag (orange) once it's due, with
+  the same setting as No reply.
 
 ### Steps
 

@@ -1,4 +1,4 @@
-/* Reply Reminder – the Remind popup for emails you already sent, or emails you
+/* Email Reminder – the Remind popup for emails you already sent, or emails you
  * received. It opens from the Remind button above an email, or in a small
  * window of its own after you right-click emails ("display/popup.html?ids=…").
  * The choices, "Pick date & time" and the note are in shared/remind-form.js. */
@@ -137,7 +137,7 @@ async function choose(choice) {
       ? await send({ type: "setReceived", messageIds: ids(), choice, note: keepNotes ? undefined : note, endOnReply: $("end-on-reply").checked })
       : await send({ type: "setSent", messageIds: ids(), choice, note: keepNotes ? undefined : note, earlierReplies });
   } catch (e) {
-    console.error("Reply Reminder: could not set the reminder", e);
+    console.error("Email Reminder: could not set the reminder", e);
   }
   if (response?.ok) {
     window.close();
@@ -175,7 +175,7 @@ async function saveNote(note) {
   try {
     await send({ type: "noteSent", id: reminder.id, note });
   } catch (e) {
-    console.error("Reply Reminder: could not save the note", e);
+    console.error("Email Reminder: could not save the note", e);
   }
 }
 
@@ -187,7 +187,7 @@ async function saveEndOnReply() {
       await send({ type: "setEndOnReply", id: email.reminder.id, endOnReply });
       email.reminder.endOnReply = endOnReply;
     } catch (e) {
-      console.error("Reply Reminder: could not save End the reminder when I reply", e);
+      console.error("Email Reminder: could not save End the reminder when I reply", e);
     }
   }
 }
@@ -199,7 +199,7 @@ async function checkReplies() {
     state.checks = response?.results || {};
     renderReplied();
   } catch (e) {
-    console.warn("Reply Reminder: could not look for replies", e);
+    console.warn("Email Reminder: could not look for replies", e);
   }
 }
 
@@ -260,7 +260,7 @@ async function init() {
   try {
     response = await load();
   } catch (e) {
-    console.error("Reply Reminder: could not load the email", e);
+    console.error("Email Reminder: could not load the email", e);
   }
   if (!response?.settings) {
     setBusy(true);

@@ -1,4 +1,4 @@
-/* Reply Reminder – working with Schedule Send (1.8 or newer).
+/* Email Reminder – working with Schedule Send (1.8 or newer).
  *
  * Schedule Send files a scheduled email in Drafts › Scheduled and sends it
  * later: Thunderbird does, from a compose window it opens, or your own server.
@@ -364,7 +364,7 @@ messenger.runtime.onMessageExternal.addListener((message, sender) => {
   return Promise.resolve()
     .then(() => FROM_SCHEDULE_SEND[message.type](message))
     .catch(e => {
-      console.error(`Reply Reminder: could not handle "${message.type}" from Schedule Send`, e);
+      console.error(`Email Reminder: could not handle "${message.type}" from Schedule Send`, e);
       return { ok: false };
     });
 });
@@ -456,7 +456,7 @@ async function startScheduledEmails(now = Date.now()) {
     try {
       changes.push(...(await startScheduledReminder(record.id, sentCopy)));
     } catch (e) {
-      console.error("Reply Reminder: could not start the reminder of a scheduled email", e);
+      console.error("Email Reminder: could not start the reminder of a scheduled email", e);
       await updateScheduled(record.id, { checkAt: now + RECHECK_MS });
     }
   }

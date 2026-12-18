@@ -1,4 +1,4 @@
-/* Reply Reminder – the settings page. Every change is saved as you make it;
+/* Email Reminder – the settings page. Every change is saved as you make it;
  * the background applies it right away. The page opens in a window of its
  * own or a tab (from the Reminders popup and the full list), or inside Add-ons
  * and Themes. */
@@ -43,7 +43,7 @@ async function save(changes) {
     await messenger.storage.local.set({ settings: next });
     showSaved();
   } catch (e) {
-    console.error("Reply Reminder: could not save the settings", e);
+    console.error("Email Reminder: could not save the settings", e);
     $("saved").textContent = t("setSaveFailed");
   }
   renderDefaultChoice();
@@ -235,7 +235,7 @@ async function historyChanged() {
     try {
       count = (await send({ type: "historyOlderThan", days }))?.count ?? 0;
     } catch (e) {
-      console.error("Reply Reminder: could not count the history", e);
+      console.error("Email Reminder: could not count the history", e);
     }
     if (count > 0) {
       pendingHistory = days;
@@ -357,7 +357,7 @@ async function showScheduleSend() {
   try {
     answer = await send({ type: "scheduleSend" });
   } catch (e) {
-    console.error("Reply Reminder: could not ask about Schedule Send", e);
+    console.error("Email Reminder: could not ask about Schedule Send", e);
   }
   const on = Boolean(answer?.connected);
   $("schedule-send-state").textContent = t(on ? "setScheduleSendOn" : "setScheduleSendOff");
@@ -365,4 +365,4 @@ async function showScheduleSend() {
   $("schedule-send-desc").textContent = t(on ? "setScheduleSendOnDesc" : "setScheduleSendOffDesc");
 }
 
-init().catch(e => console.error("Reply Reminder: could not show the settings", e));
+init().catch(e => console.error("Email Reminder: could not show the settings", e));

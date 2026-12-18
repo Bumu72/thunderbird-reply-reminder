@@ -1,4 +1,4 @@
-/* Reply Reminder – the full list, in a window of its own or a tab: every
+/* Email Reminder – the full list, in a window of its own or a tab: every
  * reminder, history included, with search, the All, Due, Waiting and History
  * buttons, and Snooze, Done and Remove for the ones you select (and Write
  * follow-up for one). */
@@ -309,7 +309,7 @@ async function load() {
 /** Reminders changed elsewhere (a reply came in, one became due): load them again. */
 function reloadSoon() {
   clearTimeout(state.reloadTimer);
-  state.reloadTimer = setTimeout(() => load().catch(e => console.error("Reply Reminder: could not load the reminders", e)), RELOAD_DELAY_MS);
+  state.reloadTimer = setTimeout(() => load().catch(e => console.error("Email Reminder: could not load the reminders", e)), RELOAD_DELAY_MS);
 }
 
 async function openEmail(r) {
@@ -464,7 +464,7 @@ async function init() {
   try {
     await load();
   } catch (e) {
-    console.error("Reply Reminder: could not load the reminders", e);
+    console.error("Email Reminder: could not load the reminders", e);
   }
 }
 

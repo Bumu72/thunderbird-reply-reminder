@@ -1,4 +1,4 @@
-/* Reply Reminder – the Reminders popup in the main window: what's due, with
+/* Email Reminder – the Reminders popup in the main window: what's due, with
  * Open, Write follow-up, Snooze and Done, and what's still waiting for a
  * reply. */
 "use strict";
@@ -354,7 +354,7 @@ async function init() {
   try {
     await load();
   } catch (e) {
-    console.error("Reply Reminder: could not load the reminders", e);
+    console.error("Email Reminder: could not load the reminders", e);
   }
 }
 

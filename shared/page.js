@@ -1,4 +1,4 @@
-/* Reply Reminder – for the add-on's pages that open in a window of their own
+/* Email Reminder – for the add-on's pages that open in a window of their own
  * or in a tab: the full list and the settings. A window remembers its size
  * and place for the next time; a tab is noted, so the page comes back to it
  * rather than opening another (also after Thunderbird restored the tab when

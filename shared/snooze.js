@@ -1,4 +1,4 @@
-/* Reply Reminder – the Snooze menu: Tomorrow, In 3 days and In 1 week, each
+/* Email Reminder – the Snooze menu: Tomorrow, In 3 days and In 1 week, each
  * with its date, and Pick date & time. The Reminders popup and the full list
  * both use it. The page holds a #snooze-row-template and one picker form
  * (see reminders/popup.html), which moves into the menu that's open.

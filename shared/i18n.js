@@ -1,4 +1,4 @@
-/* Reply Reminder – texts. Every text lives in _locales/<language>/messages.json.
+/* Email Reminder – texts. Every text lives in _locales/<language>/messages.json.
  *
  * In the HTML:
  *   <span data-i18n="key"></span>                       sets the text

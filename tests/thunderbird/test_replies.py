@@ -242,7 +242,7 @@ def main():
         before = {r["id"]: r["status"] for r in rpc("allReminders")}
         check("nothing is lost or changed by checking mail again", (s.get_new_mail(), time.sleep(3), {r["id"]: r["status"] for r in rpc("allReminders")})[2] == before)
         log = open(os.path.join(WORK, "tb.log"), errors="replace").read()
-        problems = [line for line in log.splitlines() if "Reply Reminder" in line and ("Error" in line or "could not" in line)]
+        problems = [line for line in log.splitlines() if "Email Reminder" in line and ("Error" in line or "could not" in line)]
         check("no errors from the add-on in Thunderbird's log", not problems, problems[:5])
 
         print("Opening an email from the Reminders popup, in a window")

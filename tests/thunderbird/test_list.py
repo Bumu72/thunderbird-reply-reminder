@@ -214,7 +214,7 @@ def main():
         check(f"Show all reminders then opens a new one ({later})", len(later) == 1 and later[0]["in"] == "tab" and later[0]["id"] != tabs[0]["id"] and later[0]["active"], later)
 
         log = open(os.path.join(WORK, "tb.log"), errors="replace").read()
-        problems = [line for line in log.splitlines() if "Reply Reminder" in line and ("Error" in line or "could not" in line)]
+        problems = [line for line in log.splitlines() if "Email Reminder" in line and ("Error" in line or "could not" in line)]
         check("no errors from the add-on in Thunderbird's log", not problems, problems[:5])
     finally:
         s.close()

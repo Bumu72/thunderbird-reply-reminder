@@ -1,4 +1,4 @@
-/* Reply Reminder – "Elena Popescu wrote separately" on a reminder, in the
+/* Email Reminder – "Elena Popescu wrote separately" on a reminder, in the
  * Reminders popup and the full list: a recipient sent you a new email that
  * isn't a reply to yours. A click shows its subject, when and from which
  * address, with Open this email. Each page brings its own template

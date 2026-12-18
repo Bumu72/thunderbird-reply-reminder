@@ -36,7 +36,7 @@ from test_compose import at_nine, working_days_after  # noqa: E402
 from test_sent import ANNA, LUCIA, ME, new_id, raw  # noqa: E402
 
 WORK = work_dir("settings")
-SETTINGS_TITLE = "Reply Reminder settings"
+SETTINGS_TITLE = "Email Reminder settings"
 
 # Address bars in the windows showing the settings: Thunderbird's content
 # tabs have one, a window of the add-on's own doesn't.
@@ -178,7 +178,7 @@ def main():
         check(f"…and goes to both: {mail[0]['rcpt'] if mail else None}",
               bool(mail) and sorted(mail[0]["rcpt"]) == ["anna.weber@example.com", "lucia.fernandez@example.com"], mail and mail[0]["rcpt"])
         names = [name.lower() for name in msg.keys()] if mail else []
-        check("…with nothing added to it", bool(mail) and not any("remind" in n for n in names) and b"Reply Reminder" not in mail[0]["raw"], names)
+        check("…with nothing added to it", bool(mail) and not any("remind" in n for n in names) and b"Email Reminder" not in mail[0]["raw"], names)
         follow_mid = mail[0]["message_id"] if mail else None
         follow = wait_until(lambda: by_mid(follow_mid) or None, 30, 0.5) or {}
         check("the reminder moves to the follow-up", follow.get("status") == "waiting" and follow.get("followUpOf") == first["id"], follow)
@@ -329,7 +329,7 @@ def main():
         s.screenshot("settings-addons-manager")
 
         log = open(os.path.join(WORK, "tb.log"), errors="replace").read()
-        problems = [line for line in log.splitlines() if "Reply Reminder" in line and ("Error" in line or "could not" in line)]
+        problems = [line for line in log.splitlines() if "Email Reminder" in line and ("Error" in line or "could not" in line)]
         check("no errors from the add-on in Thunderbird's log", not problems, problems[:5])
     finally:
         s.close()

@@ -1,6 +1,6 @@
 {
   "extensionName": {
-    "message": "Reply Reminder",
+    "message": "Email Reminder",
     "description": "Name of the add-on."
   },
   "extensionDescription": {
@@ -932,11 +932,11 @@
   },
 
   "settingsTitle": {
-    "message": "Reply Reminder settings",
+    "message": "Email Reminder settings",
     "description": "Title of the settings page's window or tab."
   },
   "settingsHeading": {
-    "message": "Reply Reminder settings",
+    "message": "Email Reminder settings",
     "description": "Heading of the settings page."
   },
   "settingsPrivacy": {

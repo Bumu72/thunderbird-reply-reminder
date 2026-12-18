@@ -55,8 +55,8 @@ const settle = page => page.waitForTimeout(30);
   {
     // Nothing saved yet: the defaults.
     const { ctx, page } = await open(browser);
-    check(`title: ${await page.title()}`, (await page.title()) === "Reply Reminder settings");
-    check(`heading: ${await page.textContent("h1")}`, (await page.textContent("h1")) === "Reply Reminder settings");
+    check(`title: ${await page.title()}`, (await page.title()) === "Email Reminder settings");
+    check(`heading: ${await page.textContent("h1")}`, (await page.textContent("h1")) === "Email Reminder settings");
     check(
       `sections: ${await texts(page, ".card h2, .card summary")}`,
       (await texts(page, ".card h2, .card summary")).join("|") === "Where reminders show|New emails|Choices in the popup|Timing|Replies|History|Setup|For testing"

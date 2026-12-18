@@ -360,7 +360,7 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     await clickItem(bg, a.id, b.id, c.id, theirs.id);
     const [win] = bg.createdWindows;
     check("clicking it opens a small window", win?.type === "popup" && win.allowScriptsToClose === true);
-    check("...for your emails only", win.url === `moz-extension://reply-reminder/display/popup.html?ids=${a.id},${b.id},${c.id}&total=3`);
+    check("...for your emails only", win.url === `moz-extension://email-reminder/display/popup.html?ids=${a.id},${b.id},${c.id}&total=3`);
     check("...centred on the main window", win.width === 380 && win.left === 100 + (1200 - 380) / 2 && win.top === 50 + 120);
     await clickItem(bg, a.id);
     check("one such window at a time", bg.removedWindows.join() === String(win.id) && bg.createdWindows.length === 2);

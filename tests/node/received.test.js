@@ -146,7 +146,7 @@ async function remindAbout(bg, message, extra = {}) {
     check(`right-clicking emails you received: ${item.title}`, item.visible === true && item.title === "Remind me about these emails…");
     await clickItem(bg, office.id, second.id);
     const [win] = bg.createdWindows;
-    check("...opens the Remind window for them", win?.url === `moz-extension://reply-reminder/display/popup.html?ids=${office.id},${second.id}&total=2`);
+    check("...opens the Remind window for them", win?.url === `moz-extension://email-reminder/display/popup.html?ids=${office.id},${second.id}&total=2`);
     await bg.send({ type: "setReceived", messageIds: [office.id, second.id], choice: { n: 3, u: "d" }, note: "" });
     const both = await listed(bg);
     check("one reminder for each", both.length === 2 && both.every(r => r.kind === "received"));

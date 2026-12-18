@@ -1,4 +1,4 @@
-# Reply Reminder for Thunderbird
+# Email Reminder for Thunderbird
 
 Get reminded when nobody replies to an email you sent, or about any email you
 received. Turn it on for a single email while you write it, with the
@@ -62,7 +62,7 @@ starts when the email goes out:
 - **Your server sends it:** from the scheduled time. Schedule Send 1.8's
   server script keeps the email's Message-ID, so replies are recognised
   straight away. With an older script, the email goes out with a new
-  Message-ID: Reply Reminder finds the copy your server saved in Sent (same
+  Message-ID: Email Reminder finds the copy your server saved in Sent (same
   subject and recipients) and uses its Message-ID. It looks for that copy for
   three days.
 
@@ -208,7 +208,7 @@ Thunderbird has looked into the folder by then.
 
 Click the gear ⚙ at the top right of the Reminders popup, or **Settings** in
 the full list. They're also in **≡ → Add-ons and Themes**: click the wrench
-next to Reply Reminder, or open Reply Reminder and its **Preferences** tab.
+next to Email Reminder, or open Email Reminder and its **Preferences** tab.
 Every change is saved as you make it and applies right away.
 
 - **Where reminders show:** the count on the Reminders button, the No reply
@@ -284,7 +284,7 @@ icons/               the bell (light or dark by itself) and add-on icons (addon.
 tests/               automated tests (see tests/README.md)
 docs/                how to publish a version, with the texts for the add-on site (publishing.md)
 DEVELOPMENT.md       notes for developers: Thunderbird quirks the code works around
-build.sh             builds dist/reply-reminder-<version>.xpi from the folders it lists: add a new
+build.sh             builds dist/email-reminder-<version>.xpi from the folders it lists: add a new
                      folder there (tests/node/package.test.js checks nothing is left out)
 PLAN.md              what version 1 does, and the steps to get there
 ```

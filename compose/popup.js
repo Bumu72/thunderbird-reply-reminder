@@ -1,4 +1,4 @@
-/* Reply Reminder – the Remind popup in the window where you write an email.
+/* Email Reminder – the Remind popup in the window where you write an email.
  * The choices, "Pick date & time" and the note are in shared/remind-form.js. */
 "use strict";
 /* global ReminderTime, I18n, RemindForm */
@@ -49,7 +49,7 @@ async function choose(choice) {
   try {
     response = await send({ type: "setChoice", tabId: state.tabId, choice, note: state.form.note() });
   } catch (e) {
-    console.error("Reply Reminder: could not set the reminder", e);
+    console.error("Email Reminder: could not set the reminder", e);
   }
   if (response?.ok) {
     window.close();
@@ -86,7 +86,7 @@ async function saveNote(note) {
   try {
     await send({ type: "setNote", tabId: state.tabId, note });
   } catch (e) {
-    console.error("Reply Reminder: could not save the note", e);
+    console.error("Email Reminder: could not save the note", e);
   }
 }
 
@@ -110,7 +110,7 @@ async function init() {
   try {
     response = await send({ type: "composeState", tabId: state.tabId });
   } catch (e) {
-    console.error("Reply Reminder: could not load the reminder", e);
+    console.error("Email Reminder: could not load the reminder", e);
   }
   const settings = response?.settings;
   state.pending = response?.pending ?? null;

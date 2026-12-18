@@ -1,4 +1,4 @@
-/* Reply Reminder – what the two Remind popups share: the choices, "Pick date &
+/* Email Reminder – what the two Remind popups share: the choices, "Pick date &
  * time" and the note. One popup is for the email you're writing, the other
  * for emails you already sent. Each brings its own page with the same
  * elements (see compose/popup.html). */

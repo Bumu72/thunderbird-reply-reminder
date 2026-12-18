@@ -305,7 +305,7 @@ async function setSettings(bg, settings) {
     check("set to the full list: the Reminders button has no popup", bg.badge.popup === "");
     await bg.messenger.action.onClicked.fire({ id: 1 }, {});
     await new Promise(resolve => setTimeout(resolve, 10));
-    check("…so clicking it opens the full list", bg.createdWindows.some(w => w.url === "moz-extension://reply-reminder/reminders/list.html?in=window"));
+    check("…so clicking it opens the full list", bg.createdWindows.some(w => w.url === "moz-extension://email-reminder/reminders/list.html?in=window"));
     const popupsBefore = bg.popups.length;
     const windowsBefore = bg.updatedWindows.length;
     await bg.messenger.notifications.onClicked.fire("due");
@@ -363,7 +363,7 @@ async function setSettings(bg, settings) {
     const win = bg.createdWindows.at(-1);
     check(
       `the settings open in a window of their own (${JSON.stringify(win)})`,
-      win.type === "popup" && win.url === "moz-extension://reply-reminder/options/options.html?in=window" && win.width === 760 && win.height === 760
+      win.type === "popup" && win.url === "moz-extension://email-reminder/options/options.html?in=window" && win.width === 760 && win.height === 760
     );
     check("…remembered", (await bg.messenger.storage.session.get("settingsWindow")).settingsWindow === win.id);
     await bg.send({ type: "openSettings" });
@@ -378,7 +378,7 @@ async function setSettings(bg, settings) {
     await bg.messenger.windows.remove(next.id);
     await setSettings(bg, { listOpensIn: "tab" });
     await bg.send({ type: "openSettings" });
-    check("set to a tab: the settings open in a tab", bg.createdTabs.at(-1).url === "moz-extension://reply-reminder/options/options.html?in=tab");
+    check("set to a tab: the settings open in a tab", bg.createdTabs.at(-1).url === "moz-extension://email-reminder/options/options.html?in=tab");
     const tabsBefore = bg.createdTabs.length;
     await bg.send({ type: "openSettings" });
     check("…and come back to it", bg.createdTabs.length === tabsBefore);

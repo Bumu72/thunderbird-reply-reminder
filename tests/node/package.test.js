@@ -57,7 +57,7 @@ function sourceFiles() {
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ADDON, "manifest.json"), "utf8"));
 const out = execFileSync("bash", [path.join(ADDON, "build.sh")], { encoding: "utf8" });
-const xpi = path.join(ADDON, "dist", `reply-reminder-${manifest.version}.xpi`);
+const xpi = path.join(ADDON, "dist", `email-reminder-${manifest.version}.xpi`);
 check(`build.sh makes ${path.relative(ADDON, xpi)} (${out.trim()})`, fs.existsSync(xpi));
 const packaged = new Set(zipNames(fs.readFileSync(xpi)));
 check("manifest.json is at the top of the file", packaged.has("manifest.json"));

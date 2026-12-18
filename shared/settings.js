@@ -1,4 +1,4 @@
-/* Reply Reminder – settings and their defaults. The settings page
+/* Email Reminder – settings and their defaults. The settings page
  * (options/) changes them; the background applies a change right away. */
 "use strict";
 
@@ -87,7 +87,7 @@ var ReminderSettings = (() => {
       const { settings } = await messenger.storage.local.get("settings");
       return normalize(settings);
     } catch (e) {
-      console.error("Reply Reminder: could not read the settings", e);
+      console.error("Email Reminder: could not read the settings", e);
       return normalize(null);
     }
   }

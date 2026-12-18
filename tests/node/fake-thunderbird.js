@@ -502,7 +502,7 @@ function loadBackground({
       },
       onStartup: event(),
       onInstalled: event(),
-      getURL: file => `moz-extension://reply-reminder/${file}`,
+      getURL: file => `moz-extension://email-reminder/${file}`,
     },
     messengerUtilities: { parseMailboxString: async text => parseMailboxString(text) },
     messageDisplay: {

@@ -1,4 +1,4 @@
-/* Reply Reminder – the date and time fields with their calendar and list of
+/* Email Reminder – the date and time fields with their calendar and list of
  * times, the same as in Schedule Send. The page holds the markup (elements
  * marked with data-part="…"); attach() brings it to life.
  *

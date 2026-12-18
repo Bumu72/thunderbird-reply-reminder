@@ -1,4 +1,4 @@
-/* Reply Reminder – background script. Thunderbird wakes it for the events it
+/* Email Reminder – background script. Thunderbird wakes it for the events it
  * listens to and may unload it in between, so everything it needs is kept in
  * storage, never only in memory. */
 "use strict";
@@ -174,7 +174,7 @@ async function recordSentReminder(tab, info) {
     // Message-ID). Keep everything as it is for the next try; if the window
     // was really closed, it's dropped like any closed window's.
     if (pending.choice) {
-      console.warn("Reply Reminder: Thunderbird didn't say which email was sent; the reminder stays set.", info.mode);
+      console.warn("Email Reminder: Thunderbird didn't say which email was sent; the reminder stays set.", info.mode);
     }
     return;
   }
@@ -244,7 +244,7 @@ async function saveSent(fields, followUpOf, sentAt) {
 messenger.compose.onAfterSend.addListener((tab, info) =>
   serial(() => recordSent(tab, info))
     .then(reminders => reminders?.length && job(() => changed(reminders)))
-    .catch(e => console.error("Reply Reminder: could not save the reminder", e))
+    .catch(e => console.error("Email Reminder: could not save the reminder", e))
 );
 
 /**
@@ -273,7 +273,7 @@ async function presetReminder(tab) {
 
 messenger.tabs.onCreated.addListener(tab =>
   tab.type === "messageCompose"
-    ? serial(() => presetReminder(tab)).catch(e => console.error("Reply Reminder: could not turn on Remind for the new email", e))
+    ? serial(() => presetReminder(tab)).catch(e => console.error("Email Reminder: could not turn on Remind for the new email", e))
     : undefined
 );
 
@@ -292,7 +292,7 @@ messenger.tabs.onRemoved.addListener(tabId =>
       }
     }
     await dropClosedWindows();
-  }).catch(e => console.error("Reply Reminder: could not tidy up after a closed window", e))
+  }).catch(e => console.error("Email Reminder: could not tidy up after a closed window", e))
 );
 
 // ---------------------------------------------------------------------------
@@ -335,7 +335,7 @@ async function myAddresses() {
     const identities = await messenger.identities.list();
     return new Set(identities.map(identity => String(identity.email || "").toLowerCase()).filter(Boolean));
   } catch (e) {
-    console.error("Reply Reminder: could not read your identities", e);
+    console.error("Email Reminder: could not read your identities", e);
     return new Set();
   }
 }
@@ -350,7 +350,7 @@ async function headersOf(message) {
   try {
     return await messenger.messages.getHeaders(message.id);
   } catch (e) {
-    console.warn("Reply Reminder: could not read an email's headers", e);
+    console.warn("Email Reminder: could not read an email's headers", e);
     return null;
   }
 }
@@ -442,7 +442,7 @@ async function checkReport(message, headers, round) {
   try {
     raw = await messenger.messages.getRaw(message.id, { data_format: "BinaryString" });
   } catch (e) {
-    console.warn("Reply Reminder: could not read a delivery report", e);
+    console.warn("Email Reminder: could not read a delivery report", e);
     return;
   }
   const failure = ReplyCheck.reportFailure(headers, raw);
@@ -596,7 +596,7 @@ async function* answersTo(email, mine) {
       // in Thunderbird 153 (see DEVELOPMENT.md).
       found = await search({ ...criteria, fromDate: since });
     } catch (e) {
-      console.warn("Reply Reminder: the search for a reply failed", e);
+      console.warn("Email Reminder: the search for a reply failed", e);
     }
     for (const message of found) {
       if (seen.has(message.id) || message.junk || skipFolder(message.folder) || message.headerMessageId === email.messageId) {
@@ -685,7 +685,7 @@ async function findOwnReply(reminder, round) {
   try {
     found = await search({ subject: base.slice(0, 60), fromMe: true, fromDate: new Date(reminder.createdAt - CLOCK_SLACK_MS) });
   } catch (e) {
-    console.warn("Reply Reminder: the search for your reply failed", e);
+    console.warn("Email Reminder: the search for your reply failed", e);
   }
   for (const message of found) {
     if (!sentByMe(message, round.mine) || timeOf(message) < reminder.createdAt) {
@@ -823,7 +823,7 @@ async function syncTags(reminder, settings) {
       await ReminderStore.update(reminder.id, { tagged: true }, ReminderStore.isActive);
     }
   } catch (e) {
-    console.error("Reply Reminder: could not update the tags", e);
+    console.error("Email Reminder: could not update the tags", e);
   }
 }
 
@@ -940,7 +940,7 @@ async function openEmail(reminder) {
         return "opened";
       },
       e => {
-        console.warn("Reply Reminder: could not open the email", e);
+        console.warn("Email Reminder: could not open the email", e);
         return "missing";
       }
     );
@@ -976,7 +976,7 @@ async function showCount(reminders, settings) {
     await messenger.action.setBadgeTextColor?.({ color: "#FFFFFF" });
     await messenger.action.setTitle({ title: due ? t("remindersTitleDue", due) : null });
   } catch (e) {
-    console.warn("Reply Reminder: could not update the Reminders button", e);
+    console.warn("Email Reminder: could not update the Reminders button", e);
   }
 }
 
@@ -1043,7 +1043,7 @@ async function notify(reminders, settings) {
     });
     await messenger.storage.session.set({ notified: reminders.map(r => r.id) });
   } catch (e) {
-    console.error("Reply Reminder: could not show the notification", e);
+    console.error("Email Reminder: could not show the notification", e);
   }
 }
 
@@ -1167,7 +1167,7 @@ async function applyClickMode(settings) {
   try {
     await messenger.action.setPopup({ popup: settings.clickOpens === "list" ? "" : REMINDERS_POPUP });
   } catch (e) {
-    console.warn("Reply Reminder: could not set what the Reminders button opens", e);
+    console.warn("Email Reminder: could not set what the Reminders button opens", e);
   }
 }
 
@@ -1195,23 +1195,23 @@ async function settingsChanged(oldRaw) {
 
 messenger.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.settings) {
-    job(() => settingsChanged(changes.settings.oldValue)).catch(e => console.error("Reply Reminder: could not apply the settings", e));
+    job(() => settingsChanged(changes.settings.oldValue)).catch(e => console.error("Email Reminder: could not apply the settings", e));
   }
 });
 
 // With no popup set, clicking the Reminders button opens the full list.
 messenger.action.onClicked.addListener(() => {
-  openList().catch(e => console.error("Reply Reminder: could not open the full list", e));
+  openList().catch(e => console.error("Email Reminder: could not open the full list", e));
 });
 
 messenger.messages.onNewMailReceived.addListener(
-  (folder, list) => job(() => checkNewMail(folder, list)).catch(e => console.error("Reply Reminder: could not check new mail", e)),
+  (folder, list) => job(() => checkNewMail(folder, list)).catch(e => console.error("Email Reminder: could not check new mail", e)),
   true
 );
 
 messenger.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === NEXT_ALARM || alarm.name === CHECK_ALARM || alarm.name === RETAG_ALARM) {
-    return job(regularCheck).catch(e => console.error("Reply Reminder: the check for due reminders failed", e));
+    return job(regularCheck).catch(e => console.error("Email Reminder: the check for due reminders failed", e));
   }
   return undefined;
 });
@@ -1226,15 +1226,15 @@ messenger.messages.onDeleted.addListener(list => {
   if (!ids.some(Boolean)) {
     return undefined;
   }
-  return job(() => leftOutbox(ids.filter(Boolean))).catch(e => console.error("Reply Reminder: could not tag the copy in Sent", e));
+  return job(() => leftOutbox(ids.filter(Boolean))).catch(e => console.error("Email Reminder: could not tag the copy in Sent", e));
 });
 
 messenger.notifications.onClicked.addListener(id =>
-  openFromNotification(id).catch(e => console.error("Reply Reminder: could not open the reminders", e))
+  openFromNotification(id).catch(e => console.error("Email Reminder: could not open the reminders", e))
 );
 
-messenger.runtime.onStartup.addListener(() => job(startUp).catch(e => console.error("Reply Reminder: start-up failed", e)));
-messenger.runtime.onInstalled.addListener(() => job(startUp).catch(e => console.error("Reply Reminder: start-up failed", e)));
+messenger.runtime.onStartup.addListener(() => job(startUp).catch(e => console.error("Email Reminder: start-up failed", e)));
+messenger.runtime.onInstalled.addListener(() => job(startUp).catch(e => console.error("Email Reminder: start-up failed", e)));
 
 // Turned off and on again in Add-ons and Themes, the add-on starts without
 // onStartup or onInstalled: Thunderbird has dropped its alarms, and the
@@ -1246,7 +1246,7 @@ messenger.runtime.onInstalled.addListener(() => job(startUp).catch(e => console.
     await job(async () => scheduleNext(await ReminderStore.active()));
   }
   await applyClickMode(await loadSettings());
-})().catch(e => console.error("Reply Reminder: could not get ready", e));
+})().catch(e => console.error("Email Reminder: could not get ready", e));
 
 // ---------------------------------------------------------------------------
 // Reminders on emails you already sent: the Remind button above an email, and
@@ -1405,7 +1405,7 @@ async function showForDisplayed(tab, list) {
 messenger.messageDisplayAction.disable().catch(() => {});
 
 messenger.messageDisplay.onMessagesDisplayed.addListener((tab, list) =>
-  showForDisplayed(tab, list).catch(e => console.error("Reply Reminder: could not update the Remind button", e))
+  showForDisplayed(tab, list).catch(e => console.error("Email Reminder: could not update the Remind button", e))
 );
 
 /** The right-click item. Thunderbird keeps it until the add-on is updated. */
@@ -1468,7 +1468,7 @@ messenger.menus.onShown.addListener(info => {
   if (!info.contexts?.includes("message_list")) {
     return undefined;
   }
-  return showMenuFor(info).catch(e => console.error("Reply Reminder: could not update the right-click menu", e));
+  return showMenuFor(info).catch(e => console.error("Email Reminder: could not update the right-click menu", e));
 });
 
 // Hidden again once the menu closes, so it doesn't flash up for other emails.
@@ -1478,10 +1478,10 @@ messenger.menus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== MENU_ID) {
     return undefined;
   }
-  return openSentWindow(info, tab).catch(e => console.error("Reply Reminder: could not open the Remind window", e));
+  return openSentWindow(info, tab).catch(e => console.error("Email Reminder: could not open the Remind window", e));
 });
 
-messenger.runtime.onInstalled.addListener(() => createMenu().catch(e => console.error("Reply Reminder: could not add the right-click item", e)));
+messenger.runtime.onInstalled.addListener(() => createMenu().catch(e => console.error("Email Reminder: could not add the right-click item", e)));
 
 // ---------------------------------------------------------------------------
 // Snooze, Done, the history and the full list
@@ -1870,7 +1870,7 @@ const HANDLERS = {
     try {
       tab = await messenger.compose.beginReply(copy.id, "replyToAll");
     } catch (e) {
-      console.error("Reply Reminder: could not start the follow-up", e);
+      console.error("Email Reminder: could not start the follow-up", e);
       return { ok: false, reason: "failed" };
     }
     await serial(() => setPending(tab.id, pending));
@@ -1893,7 +1893,7 @@ const HANDLERS = {
     try {
       await messenger.compose.beginReply(copy.id, "replyToSender");
     } catch (e) {
-      console.error("Reply Reminder: could not start the reply", e);
+      console.error("Email Reminder: could not start the reply", e);
       return { ok: false, reason: "failed" };
     }
     return { ok: true };
@@ -2170,7 +2170,7 @@ messenger.runtime.onMessage.addListener(message => {
     return undefined;
   }
   return Promise.resolve(handler(message)).catch(e => {
-    console.error(`Reply Reminder: "${message.type}" failed`, e);
+    console.error(`Email Reminder: "${message.type}" failed`, e);
     return { ok: false, error: String(e?.message || e) };
   });
 });

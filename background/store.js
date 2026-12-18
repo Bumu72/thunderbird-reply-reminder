@@ -1,4 +1,4 @@
-/* Reply Reminder – where reminders are kept: Thunderbird's storage for this
+/* Email Reminder – where reminders are kept: Thunderbird's storage for this
  * add-on, on this computer only.
  *
  * Each reminder is stored under its own key ("r:<id>"), so a long history
