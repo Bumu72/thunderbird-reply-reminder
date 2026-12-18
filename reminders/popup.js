@@ -2,7 +2,7 @@
  * Open, Write follow-up, Snooze and Done, and what's still waiting for a
  * reply. */
 "use strict";
-/* global ReminderTime, I18n, SnoozeMenu */
+/* global ReminderTime, I18n, SnoozeMenu, SeparatelyNote */
 
 const $ = id => document.getElementById(id);
 const T = ReminderTime;
@@ -58,8 +58,8 @@ function listOf(items) {
   return t("listAnd", items.slice(0, -1).join(", "), items[items.length - 1]);
 }
 
-/** Lines about what happened since the email went out. */
-function hintsFor(reminder, now) {
+/** Lines about what happened since the email went out: a bounce. */
+function hintsFor(reminder) {
   const hints = [];
   if (reminder.bounced) {
     // The people it bounced for, with their names from your email.
@@ -68,16 +68,13 @@ function hintsFor(reminder, now) {
     );
     hints.push(failed.length ? t("bouncedTo", listOf(failed.map(person))) : t("bouncedUnknown"));
   }
-  const other = reminder.separately;
-  if (other) {
-    const who = person(other);
-    const date = T.formatDayDate(new Date(other.at), now);
-    hints.push(other.subject ? t("wroteSeparately", who, date, other.subject) : t("wroteSeparatelyNoSubject", who, date));
-  }
   return hints;
 }
 
-/** Subject, your address, recipients, dates, note and hints, into the item's text part. */
+/**
+ * Subject, your address, recipients, dates and note; then, into `part`, a
+ * bounce and "… wrote separately".
+ */
 function fillText(item, part, reminder, now) {
   const due = reminder.status === "due";
   const subject = reminder.subject || t("noSubject");
@@ -102,10 +99,14 @@ function fillText(item, part, reminder, now) {
     note.hidden = false;
   }
   const hintTemplate = $("hint-template").content.firstElementChild;
-  for (const text of hintsFor(reminder, now)) {
+  for (const text of hintsFor(reminder)) {
     const hint = hintTemplate.cloneNode(true);
     hint.querySelector(".rem-hint-text").textContent = text;
     part.append(hint);
+  }
+  const separately = SeparatelyNote.render(reminder, now, openSeparate);
+  if (separately) {
+    part.append(separately);
   }
 }
 
@@ -136,7 +137,7 @@ function renderDue(reminder, now) {
 function renderWaiting(reminder, now) {
   const item = $("reminder-template").content.firstElementChild.cloneNode(true);
   item.dataset.id = reminder.id;
-  fillText(item, item.querySelector(".rem-open"), reminder, now);
+  fillText(item, item.querySelector(".rem-main"), reminder, now);
   item.querySelector(".rem-open").addEventListener("click", () => openEmail(reminder));
   item.querySelector(".rem-remove").addEventListener("click", () => remove(reminder));
   return item;
@@ -200,6 +201,17 @@ async function load() {
 async function openEmail(reminder) {
   showStatus("");
   const response = await send({ type: "open", id: reminder.id });
+  if (response?.ok) {
+    window.close();
+  } else {
+    showStatus(t(response?.reason === "unreadable" ? "openUnreadable" : "openFailed"));
+  }
+}
+
+/** "Open this email" under "… wrote separately". */
+async function openSeparate(reminder) {
+  showStatus("");
+  const response = await send({ type: "openSeparate", id: reminder.id });
   if (response?.ok) {
     window.close();
   } else {

@@ -11,6 +11,7 @@
     <script src="../shared/picker.js" defer></script>
     <script src="../shared/snooze.js" defer></script>
     <script src="../shared/page.js" defer></script>
+    <script src="../shared/separately.js" defer></script>
     <script src="list.js" defer></script>
   </head>
   <body class="page">
@@ -163,6 +164,21 @@
         <td class="col-status"><span class="pill"></span><span class="status-note"></span></td>
         <td class="col-note"></td>
       </tr>
+    </template>
+
+    <template id="separately-template">
+      <div class="sep">
+        <button type="button" class="sep-toggle" aria-expanded="false">
+          <svg class="sep-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.25v4M8 5v.01" /></svg>
+          <span class="sep-label"></span>
+          <svg class="sep-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+        </button>
+        <div class="sep-more" hidden>
+          <span class="sep-subject"></span>
+          <span class="sep-when"></span>
+          <button type="button" class="sep-open" data-i18n="openSeparately"></button>
+        </div>
+      </div>
     </template>
 
     <template id="snooze-row-template">

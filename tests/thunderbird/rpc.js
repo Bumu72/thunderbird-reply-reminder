@@ -308,6 +308,7 @@ const RPC_COMMANDS = {
         when: li.querySelector(".rem-when").textContent,
         note: li.querySelector(".rem-note").hidden ? null : li.querySelector(".rem-note").textContent,
         hints: texts(li, ".rem-hint-text"),
+        separately: li.querySelector(".sep-label")?.textContent ?? null,
         due: li.classList.contains("due"),
         removeLabel: li.querySelector(".rem-remove")?.getAttribute("aria-label") ?? null,
         actions: texts(li, ".rem-actions button").map(text => text.trim()),

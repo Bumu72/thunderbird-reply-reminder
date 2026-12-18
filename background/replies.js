@@ -21,12 +21,20 @@ var ReplyCheck = (() => {
   const values = (headers, name) => (Array.isArray(headers?.[name]) ? headers[name] : []).map(String);
   const has = (headers, name) => Array.isArray(headers?.[name]) && headers[name].length > 0;
 
-  /** Lower case without accents, so "Răspuns automat" matches "raspuns automat". */
+  // Letters that don't come apart into a letter and an accent.
+  const LETTERS = { ß: "ss", ł: "l", đ: "d", ð: "d", ø: "o", æ: "ae", œ: "oe", þ: "th", ı: "i", ς: "σ", "\u2018": "'", "\u2019": "'" };
+
+  /**
+   * Lower case without accents, so "Răspuns automat" matches "raspuns
+   * automat", "Außer Haus" matches "ausser haus" and "Otomatik yanıt"
+   * matches "otomatik yanit".
+   */
   function fold(text) {
     return String(text ?? "")
       .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
+      .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
+      .replace(/[ßłđðøæœþıς\u2018\u2019]/g, letter => LETTERS[letter])
       .replace(/\s+/g, " ")
       .trim();
   }
@@ -81,49 +89,76 @@ var ReplyCheck = (() => {
     return at === -1 ? theirs : fold(theirs.slice(0, at) + " " + theirs.slice(at + yours.length));
   }
 
-  // Out-of-office subjects. Phrases count anywhere in what the subject adds to
-  // yours; single words only at its start ("Abwesend: Offer").
-  const AUTO_PHRASES = [
-    // English
-    "automatic reply",
-    "automatic response",
-    "auto reply",
-    "auto-reply",
-    "autoreply",
-    "auto response",
-    "auto-response",
-    "autoresponse",
-    "out of office",
-    "out of the office",
-    "out-of-office",
-    "away from the office",
-    "away from office",
-    "vacation reply",
-    // German
-    "automatische antwort",
-    "auto-antwort",
-    "autoantwort",
-    "abwesenheitsnotiz",
-    "abwesenheitsmeldung",
-    "abwesenheitsnachricht",
-    "nicht im buro",
-    "ausser haus",
-    "außer haus",
-    // Italian
-    "risposta automatica",
-    "fuori sede",
-    "fuori ufficio",
-    "fuori dall'ufficio",
-    // Spanish
-    "respuesta automatica",
-    "fuera de la oficina",
-    "fuera de oficina",
-    // Romanian
-    "raspuns automat",
-    "in afara biroului",
-    "mesaj automat",
-  ];
-  const AUTO_WORDS = /^(?:auto|ooo|oof|abwesend|abwesenheit|urlaub|assente|assenza|ferie|ausente|ausencia|vacaciones|absent|absenta|concediu)(?![a-z])/;
+  // Out-of-office subjects, by language. Phrases count anywhere in what the
+  // subject adds to yours; words only at its start ("Abwesend: Offer"), as a
+  // whole word ("Отпуск", not "Отпускные"). Mail programs mostly mark their
+  // automatic replies with a header too (isAutomatic), in any language: the
+  // subject is for those that don't. Each language has a test in
+  // tests/node/replies.test.js; the settings page lists them.
+  const AUTO_SUBJECTS = {
+    en: {
+      phrases: ["automatic reply", "automatic response", "auto reply", "auto-reply", "autoreply", "auto response", "auto-response", "autoresponse", "out of office", "out of the office", "out-of-office", "away from the office", "away from office", "vacation reply"],
+      words: ["auto", "ooo", "oof"],
+    },
+    de: {
+      phrases: ["automatische Antwort", "Auto-Antwort", "Autoantwort", "Abwesenheitsnotiz", "Abwesenheitsmeldung", "Abwesenheitsnachricht", "nicht im Büro", "außer Haus"],
+      words: ["abwesend", "Abwesenheit", "Urlaub"],
+    },
+    fr: {
+      phrases: ["réponse automatique", "absent du bureau", "absente du bureau", "absence du bureau", "hors du bureau", "message d'absence", "en congés"],
+      words: ["absent", "absente", "absence", "congés", "congé", "vacances"],
+    },
+    it: { phrases: ["risposta automatica", "fuori sede", "fuori ufficio", "fuori dall'ufficio", "messaggio di assenza"], words: ["assente", "assenza", "ferie"] },
+    es: { phrases: ["respuesta automática", "fuera de la oficina", "fuera de oficina", "mensaje de ausencia"], words: ["ausente", "ausencia", "vacaciones"] },
+    pt: {
+      phrases: ["resposta automática", "fora do escritório", "ausente do escritório", "mensagem de ausência", "resposta de ausência"],
+      words: ["ausente", "ausência", "férias"],
+    },
+    ca: { phrases: ["resposta automàtica", "fora de l'oficina", "missatge d'absència"], words: ["absent", "absència", "vacances"] },
+    gl: { phrases: ["resposta automática", "fóra da oficina", "mensaxe de ausencia"], words: ["ausente", "ausencia", "vacacións"] },
+    eu: { phrases: ["erantzun automatikoa", "bulegotik kanpo"], words: ["oporretan"] },
+    nl: { phrases: ["automatisch antwoord", "afwezigheidsbericht", "afwezigheidsmelding", "niet op kantoor", "buiten kantoor"], words: ["afwezig", "afwezigheid", "vakantie"] },
+    lb: { phrases: ["automatesch Äntwert"], words: [] },
+    ro: { phrases: ["răspuns automat", "în afara biroului", "mesaj automat"], words: ["absent", "absentă", "concediu"] },
+    pl: {
+      phrases: ["odpowiedź automatyczna", "automatyczna odpowiedź", "poza biurem", "wiadomość automatyczna", "nieobecność w biurze"],
+      words: ["nieobecny", "nieobecna", "nieobecność", "urlop"],
+    },
+    cs: { phrases: ["automatická odpověď", "mimo kancelář", "nepřítomnost v kanceláři", "automatická zpráva"], words: ["nepřítomen", "nepřítomna", "nepřítomnost", "dovolená"] },
+    sk: { phrases: ["automatická odpoveď", "mimo kancelárie", "mimo úradu", "neprítomnosť v kancelárii"], words: ["neprítomný", "neprítomná", "neprítomnosť", "dovolenka"] },
+    hu: { phrases: ["automatikus válasz", "házon kívül", "irodán kívül", "automatikus üzenet"], words: ["távol", "távollét", "szabadságon"] },
+    sl: { phrases: ["samodejni odgovor", "izven pisarne", "odsotnost z dela"], words: ["odsoten", "odsotna", "odsotnost", "dopust"] },
+    hr: { phrases: ["automatski odgovor", "izvan ureda", "godišnji odmor"], words: ["odsutan", "odsutna", "odsutnost"] },
+    bs: { phrases: ["automatski odgovor", "van ureda", "izvan ureda"], words: ["odsutan", "odsutna"] },
+    sr: { phrases: ["automatski odgovor", "van kancelarije", "аутоматски одговор", "ван канцеларије"], words: ["odsutan", "odsutna", "одсутан", "одсутна", "одсуство"] },
+    mk: { phrases: ["автоматски одговор", "надвор од канцеларија"], words: ["отсутен", "отсутна", "отсуство"] },
+    bg: { phrases: ["автоматичен отговор", "извън офиса"], words: ["отсъстващ", "отсъстваща", "отсъствие", "отпуск"] },
+    ru: { phrases: ["автоматический ответ", "автоответ", "нет на месте", "вне офиса", "в отпуске"], words: ["отсутствую", "отсутствие", "отпуск"] },
+    uk: { phrases: ["автоматична відповідь", "автовідповідь", "поза офісом", "у відпустці"], words: ["відсутній", "відсутня", "відсутність", "відпустка"] },
+    be: { phrases: ["аўтаматычны адказ", "па-за офісам", "у адпачынку"], words: ["адсутнічаю", "адсутнасць", "адпачынак"] },
+    el: { phrases: ["αυτόματη απάντηση", "εκτός γραφείου", "σε άδεια"], words: ["απουσία"] },
+    sv: { phrases: ["automatiskt svar", "inte på kontoret", "ej på kontoret", "frånvaromeddelande", "autosvar"], words: ["frånvarande", "frånvaro"] },
+    da: { phrases: ["automatisk svar", "ikke på kontoret", "fraværsmeddelelse", "autosvar"], words: ["fraværende", "fravær", "ferie"] },
+    no: { phrases: ["automatisk svar", "ikke på kontoret", "ute av kontoret", "fraværsmelding", "autosvar"], words: ["fraværende", "fravær", "ferie"] },
+    is: { phrases: ["sjálfvirkt svar"], words: ["fjarverandi", "fjarvera"] },
+    fi: { phrases: ["automaattinen vastaus", "automaattivastaus", "poissa toimistolta", "poissa toimistosta", "poissaoloilmoitus"], words: ["poissa", "poissaolo", "lomalla"] },
+    et: { phrases: ["automaatvastus", "automaatne vastus", "kontorist eemal"], words: ["eemal", "puhkusel"] },
+    lv: { phrases: ["automātiskā atbilde", "automātiska atbilde", "ārpus biroja"], words: ["prombūtnē", "prombūtne", "atvaļinājumā"] },
+    lt: { phrases: ["automatinis atsakymas", "nėra biure", "ne biure"], words: ["atostogose", "išvykęs", "išvykusi"] },
+    ga: { phrases: ["freagra uathoibríoch", "as an oifig"], words: [] },
+    mt: { phrases: ["tweġiba awtomatika", "barra mill-uffiċċju"], words: [] },
+    cy: { phrases: ["ateb awtomatig", "allan o'r swyddfa"], words: [] },
+    sq: { phrases: ["përgjigje automatike", "jashtë zyrës"], words: [] },
+    tr: { phrases: ["otomatik yanıt", "otomatik cevap", "ofis dışında", "ofiste değilim", "izindeyim"], words: ["izinde", "izindeyim"] },
+  };
+  // The languages above, as codes (en, de, …).
+  const LANGUAGES = Object.freeze(Object.keys(AUTO_SUBJECTS));
+  const AUTO_PHRASES = [...new Set(Object.values(AUTO_SUBJECTS).flatMap(language => language.phrases.map(fold)))];
+  const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const AUTO_WORDS = new RegExp(
+    `^(?:${[...new Set(Object.values(AUTO_SUBJECTS).flatMap(language => language.words.map(fold)))].map(escape).join("|")})(?![\\p{L}\\p{N}])`,
+    "u"
+  );
 
   // Read receipts sent as ordinary emails ("Read: Offer").
   const RECEIPT_WORDS = /^(?:read|not read|gelesen|ungelesen|letto|non letto|leido|no leido|citit|necitit)\s*:/;
@@ -282,6 +317,7 @@ var ReplyCheck = (() => {
   }
 
   return {
+    LANGUAGES,
     fold,
     addressOf,
     referencedIds,

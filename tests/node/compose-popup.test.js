@@ -4,12 +4,13 @@ const { chromium } = require("playwright");
 const assert = require("assert");
 const path = require("path");
 const { ADDON, SHOTS, fakeMessenger } = require("./popup-fake");
+const { TEST_SETTINGS } = require("./fake-thunderbird");
 const S = require(path.join(ADDON, "shared", "settings.js"));
 
 const URL = "file://" + path.join(ADDON, "compose", "popup.html");
 const NOW = new Date(2026, 11, 9, 10, 0); // Wednesday 9 Dec 2026, 10:00
 const local = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
-const SETTINGS = S.normalize({ dateFormat: "d-mon", timeFormat: "24h" });
+const SETTINGS = S.normalize({ ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h" });
 
 let n = 0;
 const check = (name, cond) => {
@@ -174,16 +175,29 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
 
   // Other settings: every day counts, another time, test mode, other formats
   {
-    let { ctx, page } = await open(browser, { settings: S.normalize({ workingDaysOnly: false, time: "17:30", dateFormat: "mon-d", timeFormat: "12h" }) });
+    let { ctx, page } = await open(browser, { settings: S.normalize({ ...TEST_SETTINGS, workingDaysOnly: false, time: "17:30", dateFormat: "mon-d", timeFormat: "12h" }) });
     const dates = await texts(page, "#choices .item-date");
     check(`every day counts: ${dates}`, dates.join("|") === "Thu, Dec 10|Fri, Dec 11|Sat, Dec 12|Wed, Dec 16|Wed, Dec 23");
     check("12-hour times", (await texts(page, "#choices .item-time")).every(t => /^5:30\sPM$/.test(t)));
     check(`foot ${await page.textContent("#foot")}`, /^Counted from when the email goes out, at 5:30\sPM\.$/.test(await page.textContent("#foot")));
     await ctx.close();
-    ({ ctx, page } = await open(browser, { settings: S.normalize({ testMode: true, dateFormat: "d-mon", timeFormat: "24h" }) }));
+    ({ ctx, page } = await open(browser, { settings: S.normalize({ ...TEST_SETTINGS, testMode: true, dateFormat: "d-mon", timeFormat: "24h" }) }));
     check("test mode foot", (await page.textContent("#foot")) === "Test mode: each day counts as one minute.");
     const times = await texts(page, "#choices .item-time");
     check(`test mode times ${times}`, times.join() === "10:01,10:02,10:03,10:07,10:14");
+    await ctx.close();
+    // At the time the email goes out: not known yet, so the popup says so.
+    ({ ctx, page } = await open(browser, { settings: S.normalize({ ...TEST_SETTINGS, timeMode: "same", dateFormat: "d-mon", timeFormat: "24h" }) }));
+    check(`same time: ${await page.textContent("#foot")}`, (await page.textContent("#foot")) === "Counted from when the email goes out. Working days only, at that time of day.");
+    const kept = await texts(page, "#choices .item-time");
+    check(`…each choice at this time of day, as if it went out now: ${kept}`, kept.join() === "10:00,10:00,10:00,10:00,10:00");
+    await ctx.close();
+    // A scheduled email: its send time is known.
+    const sendAt = local(2026, 12, 11, 7, 45);
+    const later = { id: "s2", messageIds: ["s2@example.com"], sendAt, sender: "server" };
+    ({ ctx, page } = await open(browser, { startsAt: sendAt, pending: { choice: null, note: "", schedule: later }, settings: S.normalize({ ...TEST_SETTINGS, timeMode: "same", dateFormat: "d-mon", timeFormat: "24h" }) }));
+    check(`same time, scheduled: ${await page.textContent("#foot")}`, (await page.textContent("#foot")) === "Counted from when the email goes out: Fri 11 Dec, 07:45. Working days only, at 07:45.");
+    check("…its choices at 07:45", (await texts(page, "#choices .item-time")).every(t => t === "07:45"));
     await ctx.close();
   }
 

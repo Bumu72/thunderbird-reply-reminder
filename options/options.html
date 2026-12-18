@@ -9,6 +9,7 @@
     <script src="../shared/i18n.js" defer></script>
     <script src="../shared/time.js" defer></script>
     <script src="../shared/settings.js" defer></script>
+    <script src="../background/replies.js" defer></script>
     <script src="../shared/remind-form.js" defer></script>
     <script src="../shared/page.js" defer></script>
     <script src="options.js" defer></script>
@@ -110,13 +111,18 @@
           </div>
           <input type="checkbox" role="switch" class="switch" id="workingDaysOnly" data-key="workingDaysOnly" aria-describedby="workingDaysOnly-desc" />
         </div>
-        <div class="row">
-          <div class="row-text">
-            <label class="row-title" for="time" data-i18n="setTime"></label>
-            <span class="row-desc" id="time-desc" data-i18n="setTimeDesc"></span>
+        <fieldset class="row choices-of">
+          <legend class="row-title" data-i18n="setTime"></legend>
+          <div class="radio-field">
+            <label class="radio"><input type="radio" name="timeMode" value="set" /><span data-i18n="setTimeSet"></span></label>
+            <input type="time" id="time" class="field" required data-i18n-attrs="aria-label=setTime" aria-describedby="time-desc" />
+            <span class="visually-hidden" id="time-desc" data-i18n="setTimeDesc"></span>
           </div>
-          <input type="time" id="time" class="field" required aria-describedby="time-desc" />
-        </div>
+          <label class="radio"
+            ><input type="radio" name="timeMode" value="same" aria-describedby="time-same-desc" /><span
+              ><span data-i18n="setTimeSame"></span> <span class="row-desc" id="time-same-desc"></span></span
+          ></label>
+        </fieldset>
         <p class="error" id="time-error" role="alert" data-i18n="setTimeBad" hidden></p>
       </section>
 
@@ -126,7 +132,27 @@
         <ul class="facts">
           <li data-i18n="setRepliesFact1"></li>
           <li data-i18n="setRepliesFact2"></li>
-          <li data-i18n="setRepliesFact3"></li>
+          <li>
+            <span data-i18n="setRepliesFact3"></span>
+            <button
+              type="button"
+              class="info-toggle"
+              id="auto-info-toggle"
+              aria-expanded="false"
+              aria-controls="auto-info"
+              data-i18n-attrs="title=setAutoInfo,aria-label=setAutoInfo"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.25v4M8 5v.01" /></svg>
+            </button>
+            <div class="info-panel" id="auto-info" hidden>
+              <p class="info-title" data-i18n="setAutoInfo"></p>
+              <ul>
+                <li data-i18n="setAutoByMark"></li>
+                <li id="auto-languages"></li>
+              </ul>
+              <p data-i18n="setAutoOthers"></p>
+            </div>
+          </li>
           <li data-i18n="setRepliesFact4"></li>
         </ul>
         <div class="row">

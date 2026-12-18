@@ -3,7 +3,7 @@
  * buttons, and Snooze, Done and Remove for the ones you select (and Write
  * follow-up for one). */
 "use strict";
-/* global ReminderTime, I18n, SnoozeMenu, PageHome */
+/* global ReminderTime, I18n, SnoozeMenu, PageHome, SeparatelyNote */
 
 const $ = id => document.getElementById(id);
 const T = ReminderTime;
@@ -99,9 +99,6 @@ function statusNote(r, now) {
   if (r.status === "waiting" && r.autoReply) {
     notes.push(t("autoReplyIgnored"));
   }
-  if (r.status === "waiting" && r.separately) {
-    notes.push(t("statusSeparately", r.separately.name || r.separately.email));
-  }
   if (r.status === "replied" && r.repliedAt) {
     notes.push(T.formatDayDate(new Date(r.repliedAt), now));
     if (r.replyFrom) {
@@ -151,6 +148,11 @@ function renderRow(r, now) {
   noteEl.hidden = !note.text;
   if (note.title) {
     noteEl.title = note.title;
+  }
+  // "Giulia Conti wrote separately", while the reminder is due or waiting.
+  const separately = isActive(r) && SeparatelyNote.render(r, now, openSeparate);
+  if (separately) {
+    row.querySelector(".col-status").append(separately);
   }
   const noteCell = row.querySelector(".col-note");
   noteCell.textContent = r.note || "—";
@@ -297,6 +299,15 @@ function reloadSoon() {
 async function openEmail(r) {
   showStatus("");
   const response = await send({ type: "open", id: r.id });
+  if (!response?.ok) {
+    showStatus(t(response?.reason === "unreadable" ? "openUnreadable" : "openFailed"));
+  }
+}
+
+/** "Open this email" under "… wrote separately". */
+async function openSeparate(r) {
+  showStatus("");
+  const response = await send({ type: "openSeparate", id: r.id });
   if (!response?.ok) {
     showStatus(t(response?.reason === "unreadable" ? "openUnreadable" : "openFailed"));
   }

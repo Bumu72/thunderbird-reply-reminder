@@ -8,18 +8,15 @@ var ReminderSettings = (() => {
 
   const DEFAULTS = Object.freeze({
     // The choices in the Remind popup: days (d) or weeks (w).
-    choices: Object.freeze([
-      Object.freeze({ n: 1, u: "d" }),
-      Object.freeze({ n: 2, u: "d" }),
-      Object.freeze({ n: 3, u: "d" }),
-      Object.freeze({ n: 1, u: "w" }),
-      Object.freeze({ n: 2, u: "w" }),
-    ]),
+    choices: Object.freeze([Object.freeze({ n: 3, u: "d" }), Object.freeze({ n: 1, u: "w" }), Object.freeze({ n: 2, u: "w" })]),
     // Count only working days (days, not weeks), and which days those are.
     workingDaysOnly: true,
     workDays: Object.freeze([1, 2, 3, 4, 5]),
-    // When a reminder becomes due on its day.
-    time: "09:00",
+    // When a reminder becomes due on its day: at `time` ("set"), or at the
+    // same time of day as when it started counting ("same"): an email sent at
+    // 15:32 is due at 15:32.
+    timeMode: "set",
+    time: "08:00",
     // Remind is on for every new email you write, with this choice; off: you
     // turn it on when you need it.
     remindByDefault: false,
@@ -36,12 +33,12 @@ var ReminderSettings = (() => {
     tagNoReply: true,
     notify: false,
     // The "Waiting for reply" tag while waiting.
-    tagWaiting: false,
+    tagWaiting: true,
     // A bounce makes the reminder due right away.
     bounceDue: true,
     // How long replied and done reminders stay in the history, in days
     // (0: forever).
-    historyDays: 365,
+    historyDays: 0,
     // Where the full list and the settings open: in a window of their own
     // ("window"), or in a tab ("tab"), where Thunderbird shows an address bar
     // above them.
@@ -65,6 +62,7 @@ var ReminderSettings = (() => {
       ? [...new Set(s.workDays.filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
       : [...DEFAULTS.workDays];
     s.time = /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time) ? s.time : DEFAULTS.time;
+    s.timeMode = s.timeMode === "same" ? "same" : "set";
     s.historyDays = HISTORY_DAYS.includes(s.historyDays) ? s.historyDays : DEFAULTS.historyDays;
     s.listOpensIn = s.listOpensIn === "tab" ? "tab" : "window";
     s.clickOpens = s.clickOpens === "list" ? "list" : "popup";

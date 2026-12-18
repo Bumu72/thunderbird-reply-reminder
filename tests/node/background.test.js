@@ -112,6 +112,19 @@ function sentInfo(overrides = {}) {
     check("sent Monday with Tomorrow: due Tuesday 09:00", r.dueAt === local(2026, 12, 15, 9));
   }
 
+  // At the time of day the email went out, and Snooze at the time it is now.
+  {
+    const bg = loadBackground({ now: WED_10, settings: { dateFormat: "d-mon", timeFormat: "24h", timeMode: "same" } });
+    await bg.send({ type: "setChoice", tabId: 3, choice: { n: 3, u: "d" } });
+    bg.clock.now = local(2026, 12, 9, 15, 32);
+    await bg.messenger.compose.onAfterSend.fire({ id: 3 }, sentInfo());
+    const [r] = (await bg.send({ type: "list" })).reminders;
+    check(`same time: sent Wed 15:32 with In 3 days, due Mon 15:32 (${new Date(r.dueAt)})`, r.dueAt === local(2026, 12, 14, 15, 32));
+    bg.clock.now = local(2026, 12, 10, 11, 5);
+    const snoozed = await bg.send({ type: "snooze", ids: [r.id], choice: { n: 1, u: "d" } });
+    check(`…snoozed Thu 11:05 until tomorrow: Fri 11:05 (${new Date(snoozed.dueAt)})`, snoozed.ok && snoozed.dueAt === local(2026, 12, 11, 11, 5));
+  }
+
   // Outbox: Thunderbird names the email only through its copy there.
   {
     const bg = loadBackground({ now: WED_10 });

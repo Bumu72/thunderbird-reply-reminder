@@ -31,7 +31,8 @@
  *   reason        why it's due: "time", or "bounced"
  *   bounced       { at, recipients }: a delivery report said it failed
  *   autoReply     { name, email, at }: the last automatic reply, ignored
- *   separately    { name, email, at, subject }: a recipient's last email
+ *   separately    { name, email, at, subject, messageId, folderId }: a
+ *                 recipient's last email (messageId and folderId from 0.5.2)
  *                 that wasn't a reply to yours
  *   repliedAt, replyFrom { name, email }: the reply that cleared it
  *   doneAt        when you marked it as done

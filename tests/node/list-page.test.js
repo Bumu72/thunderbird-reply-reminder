@@ -7,12 +7,13 @@ const { chromium } = require("playwright");
 const assert = require("assert");
 const path = require("path");
 const { ADDON, SHOTS, fakeMessenger } = require("./popup-fake");
+const { TEST_SETTINGS } = require("./fake-thunderbird");
 const S = require(path.join(ADDON, "shared", "settings.js"));
 
 const URL = "file://" + path.join(ADDON, "reminders", "list.html");
 const NOW = new Date(2026, 11, 9, 10, 0); // Wednesday 9 Dec 2026, 10:00
 const local = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
-const SETTINGS = S.normalize({ dateFormat: "d-mon", timeFormat: "24h" });
+const SETTINGS = S.normalize({ ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h" });
 
 const person = (name, email) => ({ name, email });
 const ME = person("Me", "me@example.com");
@@ -30,6 +31,7 @@ const REMINDERS = [
     dueSince: local(2026, 12, 9, 9),
     status: "due",
     note: "Need the final photos for the printer",
+    separately: { name: "Elena Popescu", email: "elena.popescu@example.com", at: local(2026, 12, 8, 17, 5), subject: "New phone number", messageId: "phone@example.com" },
   },
   {
     ...base,
@@ -166,6 +168,7 @@ async function open(browser, { reminders = REMINDERS, settings = SETTINGS, schem
         return { ok: true, count: back.length };
       }
       case "open": return { ok: ${openOk} };
+      case "openSeparate": return { ok: ${openOk} };
     }
     return { ok: false };
   }`;
@@ -222,7 +225,12 @@ const row = id => `#rows tr[data-id="${id}"]`;
     check("no note: a dash", (await page.textContent(`${row("sofia")} .col-note`)) === "—");
     check("bounced", (await page.textContent(`${row("sofia")} .status-note`)) === "couldn't be delivered");
     check(`several people: ${await page.textContent(`${row("giulia")} .to`)}`, (await page.textContent(`${row("giulia")} .to`)) === "To Giulia Conti <giulia.conti@example.com> and 1 more");
-    check("wrote separately", (await page.textContent(`${row("giulia")} .status-note`)) === "Giulia Conti wrote separately");
+    check(
+      "wrote separately: a label under the status",
+      (await page.textContent(`${row("giulia")} .sep-label`)) === "Giulia Conti wrote separately" && (await page.isHidden(`${row("giulia")} .status-note`))
+    );
+    check("…also on a due reminder", (await page.textContent(`${row("elena")} .sep-label`)) === "Elena Popescu wrote separately");
+    check("…only on due and waiting ones", (await page.$$("#rows .sep")).length === 2);
     check("auto-reply ignored", (await page.textContent(`${row("carmen")} .status-note`)) === "auto-reply ignored");
     check("an address alone", (await page.textContent(`${row("carmen")} .to`)) === "To carmen.ruiz@example.com");
     check("waiting: no line under it", await page.isHidden(`${row("anna")} .status-note`));
@@ -484,6 +492,28 @@ const row = id => `#rows tr[data-id="${id}"]`;
     await page.click("#bulk-follow");
     await page.waitForFunction(() => !document.getElementById("status").hidden);
     check(`follow-up ${reason}: told (${await page.textContent("#status")})`, (await page.textContent("#status")) === text);
+    await ctx.close();
+  }
+
+  {
+    // "… wrote separately": opens to its subject and when, stays open when the
+    // list loads again, and opens that email.
+    const { ctx, page } = await open(browser);
+    const elena = row("elena");
+    check("its details start closed", await page.isHidden(`${elena} .sep-more`));
+    await page.click(`${elena} .sep-toggle`);
+    check(
+      `a click shows the subject and when (${await page.textContent(`${elena} .sep-more`)})`,
+      (await page.textContent(`${elena} .sep-subject`)) === "“New phone number”" && (await page.textContent(`${elena} .sep-when`)) === "Tue 8 Dec, 17:05 · elena.popescu@example.com"
+    );
+    await shot(page, "list-separately");
+    await page.evaluate(() => window.__tellPage({ type: "changed" }));
+    await page.waitForFunction(() => window.__sent.filter(m => m.type === "listAll").length > 1);
+    await page.waitForTimeout(50);
+    check("…still open after the list loaded again", await page.isVisible(`${elena} .sep-more`));
+    await page.click(`${elena} .sep-open`);
+    check("Open this email: asks for it", (await sent(page)).some(m => m.type === "openSeparate" && m.id === "elena"));
+    check("…without selecting the row", (await page.getAttribute(elena, "aria-selected")) === "false");
     await ctx.close();
   }
 

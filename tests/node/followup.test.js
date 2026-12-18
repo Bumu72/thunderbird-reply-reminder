@@ -3,7 +3,7 @@
 // new email, and settings that take effect as soon as they're saved.
 process.env.TZ = "Europe/Berlin";
 const assert = require("assert");
-const { loadBackground } = require("./fake-thunderbird");
+const { TEST_SETTINGS, loadBackground } = require("./fake-thunderbird");
 
 let n = 0;
 const check = (name, cond) => {
@@ -22,7 +22,7 @@ const SENT = { id: "account1://Sent", name: "Sent", path: "/Sent", specialUse: [
 const SUBJECT = "Quote for the new website";
 const ANNA = "Anna Weber <anna.weber@example.com>";
 const SOFIA = '"Marin, Sofia" <sofia.marin@example.com>';
-const SETTINGS = { dateFormat: "d-mon", timeFormat: "24h" };
+const SETTINGS = { ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h" };
 
 let nextId = 500;
 

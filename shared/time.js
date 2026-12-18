@@ -4,7 +4,8 @@
  *   { n: 3, u: "d" }   3 days after the email goes out (working days, if only those count)
  *   { n: 1, u: "w" }   1 week after the email goes out (calendar weeks)
  *   { at: <ms> }       a date and time you picked
- * Days and weeks end at the time of day from the settings (09:00 unless changed).
+ * Days and weeks end at the time of day from the settings (08:00 unless
+ * changed), or, with timeMode "same", at the time of day they started counting.
  */
 "use strict";
 
@@ -33,13 +34,13 @@ var ReminderTime = (() => {
     return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   }
 
-  /** "09:30" → { hour: 9, minute: 30 }. Anything else gives 09:00. */
+  /** "09:30" → { hour: 9, minute: 30 }. Anything else gives 08:00, the default. */
   function parseClock(value) {
     const match = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? ""));
     if (match && Number(match[1]) <= 23 && Number(match[2]) <= 59) {
       return { hour: Number(match[1]), minute: Number(match[2]) };
     }
-    return { hour: 9, minute: 0 };
+    return { hour: 8, minute: 0 };
   }
 
   /** The days that count (0 = Sunday … 6 = Saturday), or null if every day counts. */
@@ -73,7 +74,8 @@ var ReminderTime = (() => {
   /**
    * When a reminder becomes due, counting from `from` (when the email went out).
    * With only working days counting, "Tomorrow" on a Friday is Monday, and a
-   * week that ends on a day off moves to the next working day.
+   * week that ends on a day off moves to the next working day. The time of day
+   * is the one from the settings, or `from`'s own (timeMode "same").
    */
   function dueFor(choice, from, settings = {}) {
     if (choice && "at" in choice) {
@@ -103,7 +105,7 @@ var ReminderTime = (() => {
     } else {
       day = addDays(day, n);
     }
-    const { hour, minute } = parseClock(settings.time);
+    const { hour, minute } = settings.timeMode === "same" ? { hour: start.getHours(), minute: start.getMinutes() } : parseClock(settings.time);
     return atTime(day, hour, minute);
   }
 

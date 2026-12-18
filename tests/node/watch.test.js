@@ -240,7 +240,8 @@ function dsn(messageId, action = "failed", who = "anna.weber@example.com") {
   {
     const bg = loadBackground({ now: WED_10 });
     const reminder = await sendWithReminder(bg);
-    await newMail(bg, INBOX, email({ from: "Sofia Marin <Sofia.Marin@example.com>", subject: "New phone number", at: WED_10 + 7200000 }));
+    const sofia = email({ from: "Sofia Marin <Sofia.Marin@example.com>", subject: "New phone number", at: WED_10 + 7200000 });
+    await newMail(bg, INBOX, sofia);
     const r = await stored(bg, reminder.id);
     check("a recipient's separate email doesn't clear it", r.status === "waiting");
     check(
@@ -251,6 +252,21 @@ function dsn(messageId, action = "failed", who = "anna.weber@example.com") {
     check("a recipient's automatic email isn't noted", (await stored(bg, reminder.id)).separately.email === "Sofia.Marin@example.com");
     await newMail(bg, INBOX, email({ subject: "Re: Lunch on Friday", refs: ["lunch@example.com"], at: WED_10 + 9000000 }));
     check("a recipient's reply in another conversation isn't noted", (await stored(bg, reminder.id)).separately.email === "Sofia.Marin@example.com");
+
+    // Open this email.
+    check(`…with which email it was (${JSON.stringify(r.separately)})`, r.separately.messageId === sofia.headerMessageId && r.separately.folderId === INBOX.id);
+    let opened = await bg.send({ type: "openSeparate", id: reminder.id });
+    check(`Open this email: opens it (${JSON.stringify(bg.opened.at(-1))})`, opened.ok && bg.opened.at(-1)?.messageId === sofia.id);
+    const note = async separately => bg.messenger.storage.local.set({ [`r:${reminder.id}`]: { ...(await stored(bg, reminder.id)), separately } });
+    await note({ name: "Sofia Marin", email: "Sofia.Marin@example.com", at: WED_10 + 7200000, subject: "New phone number" });
+    const before = bg.opened.length;
+    opened = await bg.send({ type: "openSeparate", id: reminder.id });
+    check("…a note from before 0.5.2, without its Message-ID: found by sender and time", opened.ok && bg.opened.length === before + 1 && bg.opened.at(-1)?.messageId === sofia.id);
+    await note({ name: "Sofia Marin", email: "Sofia.Marin@example.com", at: WED_10 - 86400000, subject: "Gone" });
+    opened = await bg.send({ type: "openSeparate", id: reminder.id });
+    check(`…and one that's gone: says so (${JSON.stringify(opened)})`, !opened.ok && opened.reason === "missing");
+    opened = await bg.send({ type: "openSeparate", id: "nobody" });
+    check("…or an unknown reminder", !opened.ok && opened.reason === "missing");
   }
 
   // ---------------------------------------------------------------------------
@@ -492,6 +508,43 @@ function dsn(messageId, action = "failed", who = "anna.weber@example.com") {
     check(`once sent, the regular check tags the copy in Sent (${inSent.tags})`, inSent.tags.join() === "rr_waiting" && r.tagged === true);
     check("…and remembers where it is now", r.copyFolderId === SENT.id);
     void reminder;
+  }
+
+  {
+    // Thunderbird sends an email from the Outbox: the only thing it says is
+    // that the Outbox copy is deleted. The copy in Sent gets its tag then, not
+    // at the next regular check (half an hour later at most).
+    const bg = loadBackground({ now: WED_10, settings: { dateFormat: "d-mon", timeFormat: "24h", tagWaiting: true } });
+    const outboxCopy = sentCopy("later@example.com", { folder: OUTBOX });
+    bg.store.add(outboxCopy);
+    const later = await sendWithReminder(bg, { messageId: "later@example.com", copy: outboxCopy, tab: 9, mode: "sendLater" });
+    check(`in the Outbox: the copy there has the tag (${outboxCopy.tags})`, outboxCopy.tags.join() === "rr_waiting");
+    const gone = (copy, list = { id: null, messages: [{ ...copy, tags: [...copy.tags] }] }) => (bg.store.remove(copy.id), bg.messenger.messages.onDeleted.fire(list));
+    const inSent = sentCopy("later@example.com");
+    bg.store.add(inSent);
+    await gone(outboxCopy);
+    let r = await stored(bg, later.id);
+    check(`sent from the Outbox: the copy in Sent is tagged at once (${inSent.tags})`, inSent.tags.join() === "rr_waiting" && r.tagged === true);
+    check("…and the reminder knows where it is now", r.copyFolderId === SENT.id);
+    check("…no second look needed", !bg.alarms.retag);
+
+    // The copy in Sent isn't listed yet when the Outbox copy goes: a look a minute later.
+    const second = sentCopy("second@example.com", { folder: OUTBOX });
+    bg.store.add(second);
+    const queued = await sendWithReminder(bg, { messageId: "second@example.com", copy: second, tab: 10, mode: "sendLater" });
+    await gone(second);
+    check(`not in Sent yet: another look in a minute (${JSON.stringify(bg.alarms.retag)})`, bg.alarms.retag?.when === bg.clock.now + 60000 && !(await stored(bg, queued.id)).tagged);
+    const secondSent = sentCopy("second@example.com");
+    bg.store.add(secondSent);
+    bg.clock.now += 60000;
+    await alarm(bg, "retag");
+    check(`…which tags it (${secondSent.tags})`, secondSent.tags.join() === "rr_waiting" && (await stored(bg, queued.id)).tagged === true);
+
+    // Deletions elsewhere change nothing, and cost no work.
+    const elsewhere = sentCopy("nothing@example.com", { folder: INBOX });
+    bg.store.add(elsewhere);
+    const before = JSON.stringify(bg.messenger.storage.local.dump());
+    check("a deletion in another folder is ignored at once", (await gone(elsewhere))[0] === undefined && JSON.stringify(bg.messenger.storage.local.dump()) === before);
   }
 
   // ---------------------------------------------------------------------------

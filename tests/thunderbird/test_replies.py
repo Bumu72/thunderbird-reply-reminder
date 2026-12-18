@@ -18,6 +18,7 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(__file__))
+from harness import OLD_DEFAULTS  # noqa: E402
 from harness import Session, append, check, imap, imap_flags, message_ids, rpc, summary, wait_until  # noqa: E402
 from paths import work_dir  # noqa: E402
 
@@ -129,6 +130,7 @@ def main():
     s = Session(WORK, prefs={"mail.check_all_imap_folders_for_new": True, "mail.openMessageBehavior": 0})
     try:
         identities = wait_until(lambda: rpc("identities"), 60, 1)
+        rpc("setSettings", OLD_DEFAULTS)
         check("Thunderbird runs with the add-on and the test account", any(i["email"] == "user@example.com" for i in identities), identities)
         rpc("setSettings", {"testMode": True, "notify": True})
         # A first check, while the folders are empty.
@@ -231,6 +233,10 @@ def main():
         s.get_new_mail()
         check("a new email from a recipient is noted on their reminder", wait_until(lambda: (now(away).get("separately") or {}).get("subject") == "New phone number", 60, 1), now(away))
         check("…without clearing it", now(away).get("status") == "waiting", now(away))
+        check("…knowing which email it was", bool((now(away).get("separately") or {}).get("messageId")), now(away).get("separately"))
+        listed = rpc("remindersPopup")
+        row = next((r for r in listed.get("waiting", []) if r.get("subject") == now(away).get("subject")), {})
+        check(f"…and the Reminders popup says so, in short ({row.get('separately')})", row.get("separately") == "Sofia Marin wrote separately", listed)
 
         print("Checking mail again")
         before = {r["id"]: r["status"] for r in rpc("allReminders")}
@@ -257,6 +263,14 @@ def main():
         check(f"it opens in a window, loaded, from Sent ({shown})",
               answer.get("ok") and len(shown) == 1 and shown[0]["loaded"] and shown[0]["folder"].endswith("/Sent")
               and shown[0]["subject"] == "Reply test: bounce", (answer, shown))
+        s.m.js(CLOSE_MESSAGE_WINDOWS)
+
+        # Open this email, under "Sofia Marin wrote separately".
+        answer = rpc("handle", "openSeparate", {"id": away["id"]})
+        shown = loaded_window()
+        check(f"Open this email under “wrote separately”: Sofia's email, loaded ({shown})",
+              answer.get("ok") and len(shown) == 1 and shown[0]["loaded"] and shown[0]["subject"] == "New phone number"
+              and shown[0]["folder"].endswith("/INBOX"), (answer, shown))
         s.m.js(CLOSE_MESSAGE_WINDOWS)
 
         # Moved out of Sent on another device, and Thunderbird hasn't checked

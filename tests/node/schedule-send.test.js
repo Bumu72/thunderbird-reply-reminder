@@ -5,7 +5,7 @@
 // rescheduled, cancelled, and Schedule Send missing.
 process.env.TZ = "Europe/Berlin";
 const assert = require("assert");
-const { loadBackground } = require("./fake-thunderbird");
+const { TEST_SETTINGS, loadBackground } = require("./fake-thunderbird");
 
 let n = 0;
 const check = (name, cond) => {
@@ -31,7 +31,7 @@ const SCHEDULED = { id: "account1://Drafts/Scheduled", name: "Scheduled", path: 
 const SUBJECT = "Quote for the new website";
 const ANNA = "Anna Weber <anna.weber@example.com>";
 const SOFIA = '"Marin, Sofia" <sofia.marin@example.com>';
-const SETTINGS = { dateFormat: "d-mon", timeFormat: "24h" };
+const SETTINGS = { ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h" };
 // What Schedule Send tells about the scheduled copy.
 const FACTS = { subject: SUBJECT, to: [ANNA], cc: [SOFIA], bcc: [], identityId: "id1" };
 

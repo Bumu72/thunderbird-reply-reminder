@@ -156,6 +156,9 @@ function mailStore(initial, identities) {
         if (info.fromDate && !(new Date(m.date).getTime() > new Date(info.fromDate).getTime())) {
           return false;
         }
+        if (info.toDate && !(new Date(m.date).getTime() < new Date(info.toDate).getTime())) {
+          return false;
+        }
         if (typeof info.fromMe === "boolean" && mine(m.author) !== info.fromMe) {
           return false;
         }
@@ -195,6 +198,24 @@ function parseMailboxString(text) {
   }
   return out;
 }
+
+/**
+ * The settings the tests were written with: today's defaults, except these,
+ * which were the defaults before 0.5.2. Tests that are about the defaults
+ * (time.test.js, options-page.test.js) use the real ones.
+ */
+const TEST_SETTINGS = Object.freeze({
+  choices: [
+    { n: 1, u: "d" },
+    { n: 2, u: "d" },
+    { n: 3, u: "d" },
+    { n: 1, u: "w" },
+    { n: 2, u: "w" },
+  ],
+  time: "09:00",
+  tagWaiting: false,
+  historyDays: 365,
+});
 
 /** Loads the background scripts (as listed in manifest.json) into a fresh context. */
 function loadBackground({
@@ -269,13 +290,14 @@ function loadBackground({
   const messenger = {
     i18n: { getMessage },
     storage: {
-      local: storageArea(settings ? { settings } : {}, tellStorage("local")),
+      local: storageArea(settings ? { settings: { ...structuredClone(TEST_SETTINGS), ...settings } } : {}, tellStorage("local")),
       session: storageArea({}, tellStorage("session")),
       onChanged: storageChanged,
     },
     identities: { list: async () => structuredClone(identities) },
     messages: {
       onNewMailReceived: event(),
+      onDeleted: event(),
       get: async id => {
         const { headers, raw, ...message } = store.get(id);
         return structuredClone(message);
@@ -575,4 +597,4 @@ function loadBackground({
   };
 }
 
-module.exports = { ADDON, MESSAGES, getMessage, loadBackground, parseMailboxString };
+module.exports = { ADDON, MESSAGES, TEST_SETTINGS, getMessage, loadBackground, parseMailboxString };

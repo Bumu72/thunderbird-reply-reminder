@@ -4,6 +4,9 @@ const { chromium } = require("playwright");
 const assert = require("assert");
 const path = require("path");
 const { ADDON, SHOTS, fakeMessenger } = require("./popup-fake");
+const { TEST_SETTINGS } = require("./fake-thunderbird");
+// Saved settings with five choices, 09:00 and a year of history (the defaults before 0.5.2).
+const FIVE = () => S.normalize({ ...TEST_SETTINGS });
 const S = require(path.join(ADDON, "shared", "settings.js"));
 
 const URL = "file://" + path.join(ADDON, "options", "options.html");
@@ -65,7 +68,7 @@ const settle = page => page.waitForTimeout(30);
     check(
       `switches as the defaults (${JSON.stringify(on)})`,
       JSON.stringify(on) ===
-        JSON.stringify({ badge: true, tagNoReply: true, tagWaiting: false, notify: false, remindByDefault: false, workingDaysOnly: true, bounceDue: true, testMode: false })
+        JSON.stringify({ badge: true, tagNoReply: true, tagWaiting: true, notify: false, remindByDefault: false, workingDaysOnly: true, bounceDue: true, testMode: false })
     );
     check("the button opens the popup", await page.isChecked('input[name="clickOpens"][value="popup"]'));
     await page.waitForFunction(() => document.getElementById("schedule-send-state").textContent !== "Checking…");
@@ -76,18 +79,18 @@ const settle = page => page.waitForTimeout(30);
     );
     check("…asked the add-on", (await sent(page)).some(m => m.type === "scheduleSend"));
     check("the list opens in a window", await page.isChecked('input[name="listOpensIn"][value="window"]'));
-    check(`choices: ${await values(page)}`, (await values(page)).join() === "1d,2d,3d,1w,2w");
+    check(`choices: ${await values(page)}`, (await values(page)).join() === "3d,1w,2w");
     check(
       `…as the popup names them: ${await texts(page, ".choice-preview")}`,
-      (await texts(page, ".choice-preview")).join("|") === "Shown as “Tomorrow”|Shown as “In 2 days”|Shown as “In 3 days”|Shown as “In 1 week”|Shown as “In 2 weeks”"
+      (await texts(page, ".choice-preview")).join("|") === "Shown as “In 3 days”|Shown as “In 1 week”|Shown as “In 2 weeks”"
     );
     check(`the limit: ${await page.textContent("#choices-sub")}`, (await page.textContent("#choices-sub")).startsWith("Up to 6, shown from the soonest."));
     check(
       `new emails start with: ${await texts(page, "#default-choice option")}`,
-      (await texts(page, "#default-choice option")).join("|") === "Tomorrow|In 2 days|In 3 days|In 1 week|In 2 weeks" && (await page.inputValue("#default-choice")) === "3d"
+      (await texts(page, "#default-choice option")).join("|") === "In 3 days|In 1 week|In 2 weeks" && (await page.inputValue("#default-choice")) === "3d"
     );
-    check("time 09:00", (await page.inputValue("#time")) === "09:00");
-    check("history 1 year", (await page.inputValue("#history")) === "365");
+    check("time 08:00", (await page.inputValue("#time")) === "08:00");
+    check("history forever", (await page.inputValue("#history")) === "0");
     check("For testing starts closed", !(await page.$eval("details.testing", d => d.open)));
     check("nothing saved just by opening", (await saved(page)) === undefined && (await page.textContent("#saved")) === "");
     check(
@@ -150,7 +153,7 @@ const settle = page => page.waitForTimeout(30);
     await page.click("#remindByDefault");
     await settle(page);
     const s = await saved(page);
-    check("three more switches", s.badge === false && s.tagWaiting === true && s.remindByDefault === true && s.notify === true);
+    check("three more switches", s.badge === false && s.tagWaiting === false && s.remindByDefault === true && s.notify === true);
     await page.click("label:has(input[name='clickOpens'][value='list'])");
     await page.click("label:has(input[name='listOpensIn'][value='tab'])");
     await settle(page);
@@ -188,7 +191,7 @@ const settle = page => page.waitForTimeout(30);
 
   {
     // The choices: typing saves a valid list; a bad one says why and waits.
-    const { ctx, page } = await open(browser);
+    const { ctx, page } = await open(browser, { stored: FIVE() });
     await page.fill(`${choiceRow(2)} .choice-n`, "4");
     await settle(page);
     check(`In 2 days → In 4 days: ${await savedChoices(page)}`, (await savedChoices(page)).join() === "1d,3d,4d,1w,2w");
@@ -223,7 +226,7 @@ const settle = page => page.waitForTimeout(30);
 
   {
     // Adding and removing choices.
-    const { ctx, page } = await open(browser);
+    const { ctx, page } = await open(browser, { stored: FIVE() });
     await page.click("#add-choice");
     await settle(page);
     check(`a sixth choice, the next free day: ${await values(page)}`, (await values(page)).join() === "1d,2d,3d,1w,2w,4d");
@@ -255,7 +258,7 @@ const settle = page => page.waitForTimeout(30);
 
   {
     // Which choice new emails start with.
-    const { ctx, page } = await open(browser);
+    const { ctx, page } = await open(browser, { stored: FIVE() });
     await page.selectOption("#default-choice", "1w");
     await settle(page);
     check("In 1 week: saved", JSON.stringify((await saved(page)).defaultChoice) === JSON.stringify({ n: 1, u: "w" }));
@@ -270,7 +273,7 @@ const settle = page => page.waitForTimeout(30);
 
   {
     // Time of day.
-    const { ctx, page } = await open(browser);
+    const { ctx, page } = await open(browser, { stored: FIVE() });
     await page.fill("#time", "08:30");
     await page.dispatchEvent("#time", "change");
     await settle(page);
@@ -294,6 +297,51 @@ const settle = page => page.waitForTimeout(30);
   }
 
   {
+    // How automatic replies are recognised: behind the (i) after the fact.
+    const { ctx, page } = await open(browser);
+    check(
+      `the fact: ${await page.textContent(".facts li:nth-child(3) > span")}`,
+      (await page.textContent(".facts li:nth-child(3) > span")) === "Out-of-office and other automatic replies, read receipts and delivery reports don't count."
+    );
+    check("its details start closed", (await page.isHidden("#auto-info")) && (await page.getAttribute("#auto-info-toggle", "aria-expanded")) === "false");
+    check("the (i) is named", (await page.getAttribute("#auto-info-toggle", "aria-label")) === "How automatic replies are recognised");
+    await page.click("#auto-info-toggle");
+    check("a click opens them", (await page.isVisible("#auto-info")) && (await page.getAttribute("#auto-info-toggle", "aria-expanded")) === "true");
+    const languages = await page.textContent("#auto-languages");
+    check(
+      `every language, by name, sorted (${languages})`,
+      languages ===
+        "By their subject, such as “Automatic reply” or “Out of office”, in 39 languages: Albanian, Basque, Belarusian, Bosnian, Bulgarian, Catalan, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, Galician, German, Greek, Hungarian, Icelandic, Irish, Italian, Latvian, Lithuanian, Luxembourgish, Macedonian, Maltese, Norwegian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swedish, Turkish, Ukrainian and Welsh."
+    );
+    check(
+      "…and the rest of it",
+      (await page.textContent("#auto-info li:first-child")).startsWith("By the mark mail programs put on them") && (await page.textContent("#auto-info > p:last-child")).includes("auto-reply ignored")
+    );
+    await page.locator(".card:has(#h-replies)").screenshot({ path: `${SHOTS}/settings-auto-info.png` });
+    await page.click("#auto-info-toggle");
+    check("another click closes them", await page.isHidden("#auto-info"));
+    await ctx.close();
+  }
+
+  {
+    // Time of day: at a set time, or at the time the email went out.
+    const { ctx, page } = await open(browser);
+    check("at a set time by default", (await page.isChecked('input[name="timeMode"][value="set"]')) && (await page.isEnabled("#time")));
+    check(
+      `the other choice, with an example: ${await page.textContent("#time-same-desc")}`,
+      (await page.textContent("#time-same-desc")) === "An email sent at 15:32 is due at 15:32. On an email you'd already sent, and for Snooze: the time you set it."
+    );
+    await page.click("label:has(input[name='timeMode'][value='same'])");
+    await settle(page);
+    check("at the time it went out: saved, the set time greyed out", (await saved(page))?.timeMode === "same" && (await page.isDisabled("#time")));
+    await shot(page, "settings-time-same");
+    await page.click("label:has(input[name='timeMode'][value='set'])");
+    await settle(page);
+    check("back to a set time", (await saved(page)).timeMode === "set" && (await page.isEnabled("#time")));
+    await ctx.close();
+  }
+
+  {
     // A shorter history asks first when it would delete reminders.
     const { ctx, page } = await open(browser, { older: 3 });
     await page.selectOption("#history", "30");
@@ -305,7 +353,7 @@ const settle = page => page.waitForTimeout(30);
     check("…a dialog a screen reader announces", (await page.getAttribute("#history-confirm", "role")) === "alertdialog");
     await shot(page, "settings-history-confirm");
     await page.click("#history-keep");
-    check("Cancel: back to 1 year, nothing saved", (await page.inputValue("#history")) === "365" && (await page.isHidden("#history-confirm")) && (await saved(page)) === undefined);
+    check("Cancel: back to Forever, the default, nothing saved", (await page.inputValue("#history")) === "0" && (await page.isHidden("#history-confirm")) && (await saved(page)) === undefined);
     await page.selectOption("#history", "30");
     await page.waitForSelector("#history-confirm:not([hidden])");
     await page.click("#history-delete");

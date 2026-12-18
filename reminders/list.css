@@ -314,6 +314,24 @@ body.page {
   overflow-wrap: anywhere;
 }
 
+/* "Giulia Conti wrote separately" under the status, opening to that email. */
+.col-status .sep {
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.col-status .sep-icon {
+  display: none;
+}
+
+.col-status .sep-more {
+  margin-left: 0;
+}
+
+.col-status .sep-subject {
+  color: var(--text);
+}
+
 .pill {
   display: inline-block;
   padding: 1px 8px;

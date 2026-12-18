@@ -4,7 +4,7 @@ How to publish Reply Reminder on GitHub and on
 [addons.thunderbird.net](https://addons.thunderbird.net) (the add-on site),
 with the texts to paste.
 
-**Draft for step 6 of [PLAN.md](../PLAN.md).** The texts describe 0.5.0. They
+**Draft for step 6 of [PLAN.md](../PLAN.md).** The texts describe 0.5.2. They
 get a last check, and the screenshots get made, once a couple of weeks of use
 have settled the details.
 
@@ -50,13 +50,13 @@ its release notes and notes for reviewers.
 Get reminded when nobody replies to an email you sent.
 
 WHILE YOU WRITE
-Click Remind in the compose window and pick when you want to be reminded if nobody has replied: Tomorrow, In 2 days, In 3 days, In 1 week, In 2 weeks, or a date and time you pick. Each choice shows its date. Reminders count working days and come due at 9:00; you can change both. Add a note if you like: "What are you waiting for?"
+Click Remind in the compose window and pick when you want to be reminded if nobody has replied: In 3 days, In 1 week, In 2 weeks, or a date and time you pick. Each choice shows its date, and you can change the choices. Reminders count working days and come due at 8:00, or at the time the email went out; you can change both. Add a note if you like: "What are you waiting for?"
 
 EMAILS YOU ALREADY SENT
 Click Remind above an email you sent, or right-click one or more of them and choose "Remind me if no reply…". If someone has already replied, it tells you.
 
 WHEN SOMEONE REPLIES
-The reminder ends by itself, in whichever folder the reply lands. Out-of-office and other automatic replies, read receipts and delivery reports don't count. If your email bounces, the reminder comes due right away.
+The reminder ends by itself, in whichever folder the reply lands. Out-of-office and other automatic replies don't count (their subjects are understood in 39 European languages), and neither do read receipts and delivery reports. If your email bounces, the reminder comes due right away.
 
 WHEN NOBODY REPLIES
 The reminder comes due: the Reminders button in the main window shows how many, and your sent email gets a "No reply" tag. A notification is optional. Then Open your email, Write follow-up (a reply to everyone, with a new reminder), Snooze it, or mark it Done.

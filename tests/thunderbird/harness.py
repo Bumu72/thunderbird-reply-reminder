@@ -25,6 +25,16 @@ from mn import Marionette
 from paths import ADDON, HERE, IMAP_PORT, MARIONETTE_PORT, RPC_PORT, SMTP_PORT, TB
 
 USER, PASSWORD = "user@example.com", "secret"
+
+# The settings the tests were written with: today's defaults, except these,
+# which were the defaults before 0.5.2. Every test but test_compose.py, which
+# checks what a new user gets, starts with them.
+OLD_DEFAULTS = {
+    "choices": [{"n": 1, "u": "d"}, {"n": 2, "u": "d"}, {"n": 3, "u": "d"}, {"n": 1, "u": "w"}, {"n": 2, "u": "w"}],
+    "time": "09:00",
+    "tagWaiting": False,
+    "historyDays": 365,
+}
 EXT_ID = json.load(open(os.path.join(ADDON, "manifest.json")))["browser_specific_settings"]["gecko"]["id"]
 
 # --------------------------------------------------------------------------- PASS / FAIL

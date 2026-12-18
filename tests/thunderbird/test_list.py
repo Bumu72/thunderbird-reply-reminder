@@ -18,6 +18,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
+from harness import OLD_DEFAULTS  # noqa: E402
 from harness import Session, append, check, imap_flags, rpc, summary, wait_until  # noqa: E402
 from paths import work_dir  # noqa: E402
 from test_sent import ANNA, LUCIA, ME, new_id, raw  # noqa: E402
@@ -45,6 +46,7 @@ def main():
     s = Session(WORK, prefs={"mail.check_all_imap_folders_for_new": True})
     try:
         identities = wait_until(lambda: rpc("identities"), 60, 1)
+        rpc("setSettings", OLD_DEFAULTS)
         check("Thunderbird runs with the add-on and the test account", any(i["email"] == "user@example.com" for i in identities), identities)
         s.get_new_mail()
         time.sleep(3)

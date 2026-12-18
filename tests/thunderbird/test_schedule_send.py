@@ -22,6 +22,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(__file__))
 from aiosmtpd.controller import Controller  # noqa: E402
 from aiosmtpd.smtp import AuthResult, LoginPassword  # noqa: E402
+from harness import OLD_DEFAULTS  # noqa: E402
 from harness import (  # noqa: E402
     PASSWORD, USER, Session, Sink, append, check, mails_with, message_ids, rpc, summary, wait_until)
 from paths import ADDON, HERE, IMAP_PORT, SERVER_SMTP_PORT, work_dir  # noqa: E402
@@ -232,6 +233,7 @@ def main():
 
     try:
         identities = wait_until(lambda: rpc("identities"), 60, 1)
+        rpc("setSettings", OLD_DEFAULTS)
         check("Thunderbird runs with both add-ons and the test account", any(i["email"] == "user@example.com" for i in identities), identities)
         hello = wait_until(lambda: (lambda a: a if a.get("connected") else None)(rpc("handle", "scheduleSend", {})), 30, 1)
         check(f"Reply Reminder sees Schedule Send {ss_version}", bool(hello) and hello["version"] == ss_version, hello)

@@ -6,12 +6,13 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const { ADDON, SHOTS, fakeMessenger } = require("./popup-fake");
+const { TEST_SETTINGS } = require("./fake-thunderbird");
 const S = require(path.join(ADDON, "shared", "settings.js"));
 
 const PAGE = "file://" + path.join(ADDON, "display", "popup.html");
 const NOW = new Date(2026, 11, 9, 10, 0); // Wednesday 9 Dec 2026, 10:00
 const local = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
-const SETTINGS = S.normalize({ dateFormat: "d-mon", timeFormat: "24h" });
+const SETTINGS = S.normalize({ ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h" });
 const TAB = { id: 5, type: "mail" };
 
 let n = 0;
@@ -117,6 +118,10 @@ const SEVERAL = [
     check("the list for several emails is hidden", await page.isHidden("#emails"));
     check("no reminder yet", await page.isHidden("#armed"));
     check(`counted from now: ${await text(page, "#foot")}`, (await text(page, "#foot")) === "Counted from now. Working days only, at 09:00.");
+    const keep = await open(browser, { settings: S.normalize({ ...TEST_SETTINGS, timeMode: "same", dateFormat: "d-mon", timeFormat: "24h" }) });
+    check(`same time: counted from now, at this time (${await text(keep.page, "#foot")})`, (await text(keep.page, "#foot")) === "Counted from now. Working days only, at 10:00.");
+    check("…its choices at 10:00", (await texts(keep.page, "#choices .item-time")).every(t => t === "10:00"));
+    await keep.ctx.close();
     const dates = await texts(page, "#choices .item-date");
     check(`dates from today: ${dates}`, dates.join("|") === "Thu 10 Dec|Fri 11 Dec|Mon 14 Dec|Wed 16 Dec|Wed 23 Dec");
     check("it looks for replies", (await lastOf(page, "repliedCheck"))?.messageIds.join() === "41");

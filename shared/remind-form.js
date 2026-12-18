@@ -117,12 +117,15 @@ var RemindForm = (() => {
         return;
       }
       const key = settings.workingDaysOnly ? "footWorkdays" : "footAllDays";
+      // At the set time, or at the time of day it starts counting, if that's known yet.
+      const starts = state.from ?? (counted === "now" ? state.now : null);
+      const time = settings.timeMode !== "same" ? T.formatHM(hour, minute) : starts && T.formatTime(starts);
       if (state.from) {
         // A scheduled email: counted from its send time.
-        $("foot").textContent = t(`${key}Scheduled`, T.formatDateTime(state.from, state.now), T.formatHM(hour, minute));
+        $("foot").textContent = t(`${key}Scheduled`, T.formatDateTime(state.from, state.now), time);
         return;
       }
-      $("foot").textContent = t(counted === "now" ? `${key}Now` : key, T.formatHM(hour, minute));
+      $("foot").textContent = time ? t(counted === "now" ? `${key}Now` : key, time) : t(`${key}Same`);
     }
 
     $("opt-pick").addEventListener("click", () => togglePicker($("picker").hidden));

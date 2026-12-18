@@ -35,9 +35,13 @@ reminded if nobody has replied:
 
 | Choice | Due |
 | --- | --- |
-| **Tomorrow**, **In 2 days**, **In 3 days** | That many working days after the email goes out, at 9:00. An email sent on a Friday with "Tomorrow" is due on Monday. |
-| **In 1 week**, **In 2 weeks** | The same weekday one or two weeks later, at 9:00. |
+| **In 3 days** | Three working days after the email goes out, at 8:00. An email sent on a Friday is due on Wednesday. |
+| **In 1 week**, **In 2 weeks** | The same weekday one or two weeks later, at 8:00. |
 | **Pick date & time** | Exactly the day and time you pick. |
+
+In the settings you can change the choices (Tomorrow, In 2 days, up to six of
+them), and have reminders come due at the time the email went out instead of
+at 8:00: an email sent at 15:32 is due at 15:32.
 
 Each choice shows its date before you click it. Once a reminder is set, the
 button shows its day, for example **Remind · Mon 14**. Click it again to
@@ -96,6 +100,9 @@ Click **Reminders** in the main window for a quick look: what's due, and what's
 still waiting for a reply. If you send from more than one address, each
 reminder also says which one it went out from ("From office@example.com").
 
+- If a recipient wrote to you in a new email instead of replying, the
+  reminder says so: **Elena Popescu wrote separately**. Click it for that
+  email's subject and when it came, and **Open this email**.
 - A due reminder offers **Open**, **Write follow-up**, **Snooze** and
   **Done**. Snooze lets you choose Tomorrow, In 3 days, In 1 week, or Pick
   date & time, and the reminder waits again until then. Done ends it. Either
@@ -118,9 +125,9 @@ have the Reminders button open the full list straight away.
 - Click a subject to open the email.
 - The list updates by itself, for example when a reply comes in.
 
-The history keeps replied and done reminders for a year. In the settings you
-can choose 30 days, 90 days, 1 year or forever. Choosing a shorter time asks
-first if it would delete reminders.
+The history keeps replied and done reminders for good. In the settings you can
+choose 30 days, 90 days or 1 year instead. Choosing a shorter time asks first
+if it would delete reminders.
 
 If you've just moved an email, for example on your phone, Thunderbird may not
 be able to load it until it has checked your folders again: the list then says
@@ -147,19 +154,22 @@ A reply from anyone but you clears the reminder, silently, in whichever folder
 it lands. Thunderbird marks a reply with a reference to your email, and that's
 what the add-on looks for. These don't count as replies:
 
-- out-of-office and other automatic replies, recognised by their standard
-  headers and by their subject in English, German, Italian, Spanish and
-  Romanian. The reminder says "auto-reply ignored";
+- out-of-office and other automatic replies, recognised by the mark mail
+  programs put on them (in any language), and by their subject in 39 European
+  languages. The reminder says "auto-reply ignored". The (i) next to this on
+  the settings page lists the languages;
 - read receipts and delivery reports;
 - your own emails in the conversation.
 
 If a recipient sends you a new email instead of replying, the reminder stays
-and says so: "Elena Popescu wrote to you separately on Tue 8 Dec".
+and says so: "Elena Popescu wrote separately", in the Reminders popup and the
+full list. Click it for that email's subject and when it came, and to open it.
 
 When the time comes and nobody has replied, the reminder becomes **due**:
 
 - the **Reminders** button shows how many are due;
-- your sent email gets the tag **No reply**;
+- your sent email gets the tag **No reply**, in place of **Waiting for
+  reply**, which it has while it waits (you can turn either off);
 - a notification, if you turn it on in the settings (off by default).
 
 Just before that, the add-on searches all folders once more, so a reply you
@@ -191,7 +201,8 @@ Every change is saved as you make it and applies right away.
   with.
 - **Choices in the popup:** up to 6, in days or weeks. "Pick date & time" is
   always offered too.
-- **Timing:** working days only, and the time of day reminders become due.
+- **Timing:** working days only, and when on the day reminders become due:
+  at a set time (8:00), or at the time the email went out.
 - **Replies:** what counts as a reply, and whether a bounce makes the reminder
   due right away.
 - **History:** how long replied and done reminders are kept.
@@ -245,9 +256,10 @@ reminders/           the Reminders popup in the main window (popup.*), and the f
                      (list.*)
 options/             the settings page
 shared/              dates and times, the date & time picker, the choices both Remind popups
-                     share (remind-form.js), the Snooze menu (snooze.js), settings, texts,
-                     popup styles, and what the full list and the settings share when they
-                     open in a window or a tab (page.js)
+                     share (remind-form.js), the Snooze menu (snooze.js), "… wrote
+                     separately" (separately.js), settings, texts, popup styles, and what
+                     the full list and the settings share when they open in a window or a
+                     tab (page.js)
 _locales/en/         every text the add-on shows, ready for translation
 icons/               the bell (light or dark by itself) and add-on icons (addon.svg is the source of the PNGs)
 tests/               automated tests (see tests/README.md)

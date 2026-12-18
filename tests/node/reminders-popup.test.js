@@ -6,12 +6,13 @@ const { chromium } = require("playwright");
 const assert = require("assert");
 const path = require("path");
 const { ADDON, SHOTS, fakeMessenger } = require("./popup-fake");
+const { TEST_SETTINGS } = require("./fake-thunderbird");
 const S = require(path.join(ADDON, "shared", "settings.js"));
 
 const URL = "file://" + path.join(ADDON, "reminders", "popup.html");
 const NOW = new Date(2026, 11, 9, 10, 0); // Wednesday 9 Dec 2026, 10:00
 const local = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
-const SETTINGS = S.normalize({ dateFormat: "d-mon", timeFormat: "24h" });
+const SETTINGS = S.normalize({ ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h" });
 
 const person = (name, email) => ({ name, email });
 const REMINDERS = [
@@ -28,6 +29,7 @@ const REMINDERS = [
     choice: { n: 3, u: "d" },
     note: "",
     status: "waiting",
+    separately: { name: "", email: "sofia.marin@example.com", at: local(2026, 12, 9, 8, 45), subject: "", messageId: "sofia-own@example.com" },
   },
   {
     id: "r-elena",
@@ -141,6 +143,7 @@ async function open(browser, { reminders = REMINDERS, scheme = "light", openOk =
         return { ok: true, count: back.length };
       }
       case "open": return { ok: ${openOk} };
+      case "openSeparate": return { ok: ${openOk}, reason: ${openOk} ? "opened" : "unreadable" };
       case "openList": return { ok: true };
       case "openSettings": return { ok: true };
       case "followUp": return ${JSON.stringify(followUpResult)};
@@ -186,14 +189,13 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     check(`due: when ${await page.textContent("#due-list .rem-when")}`, (await page.textContent("#due-list .rem-when")) === "No reply since Mon 7 Dec · due Wed 9 Dec, 09:00");
     check("due: note", (await page.textContent("#due-list .rem-note")) === "“Waiting for the final photo selection”");
     const hints = await texts(page, "#due-list .rem-hint");
-    check(
-      `a recipient wrote separately: ${hints[0]}`,
-      hints[0] === "Elena Popescu <elena.popescu@example.com> wrote to you separately on Tue 8 Dec: “New phone number”"
-    );
+    const elena = "#due-list .rem:nth-child(1)";
+    check(`a recipient wrote separately: ${await page.textContent(`${elena} .sep-label`)}`, (await page.textContent(`${elena} .sep-label`)) === "Elena Popescu wrote separately");
+    check("…its details start closed", (await page.isHidden(`${elena} .sep-more`)) && (await page.getAttribute(`${elena} .sep-toggle`, "aria-expanded")) === "false");
     check(`bounced: when ${(await texts(page, "#due-list .rem-when"))[1]}`, (await texts(page, "#due-list .rem-when"))[1] === "Couldn't be delivered · sent Tue 8 Dec");
     check(
-      `bounced: for whom ${hints[1]}`,
-      hints[1] === "A delivery report says it couldn't be delivered to Sofia Marin <sofia.marin@example.com>."
+      `bounced: for whom ${hints[0]}`,
+      hints.length === 1 && hints[0] === "A delivery report says it couldn't be delivered to Sofia Marin <sofia.marin@example.com>."
     );
 
     const subjects = await texts(page, "#waiting-list .rem-subject");
@@ -238,6 +240,38 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     await page.click("#due-list .rem:nth-child(1) .act-open");
     check("Open sends open", (await sent(page)).some(m => m.type === "open" && m.id === "r-elena"));
     check("popup closes after opening", await page.evaluate(() => window.__closed));
+    await ctx.close();
+  }
+
+  {
+    // "… wrote separately": a click shows the email's subject and when, and opens it.
+    const { ctx, page } = await open(browser);
+    const elena = "#due-list .rem:nth-child(1)";
+    await page.click(`${elena} .sep-toggle`);
+    check("a click opens the details", (await page.isVisible(`${elena} .sep-more`)) && (await page.getAttribute(`${elena} .sep-toggle`, "aria-expanded")) === "true");
+    check(`…its subject: ${await page.textContent(`${elena} .sep-subject`)}`, (await page.textContent(`${elena} .sep-subject`)) === "“New phone number”");
+    check(`…when, and from which address: ${await page.textContent(`${elena} .sep-when`)}`, (await page.textContent(`${elena} .sep-when`)) === "Tue 8 Dec, 17:05 · elena.popescu@example.com");
+    const anna = "#waiting-list .rem:nth-child(1)";
+    check(
+      `waiting: the label too, under the email's text: ${await page.textContent(`${anna} .sep-label`)}`,
+      (await page.textContent(`${anna} .sep-label`)) === "sofia.marin@example.com wrote separately" && (await page.$(`${anna} .rem-open .sep`)) === null
+    );
+    await page.click(`${anna} .sep-toggle`);
+    check("…a click there opens its details, not your email", (await page.isVisible(`${anna} .sep-more`)) && !(await sent(page)).some(m => m.type === "open"));
+    check("…no subject: said so", (await page.textContent(`${anna} .sep-subject`)) === "(no subject)");
+    await shot(page, "reminders-separately");
+    await page.click(`${elena} .sep-open`);
+    check("Open this email: asks for it", (await sent(page)).some(m => m.type === "openSeparate" && m.id === "r-elena"));
+    check("…and the popup closes", await page.evaluate(() => window.__closed));
+    await ctx.close();
+  }
+  {
+    // It can't be opened: says why.
+    const { ctx, page } = await open(browser, { openOk: false });
+    await page.click("#due-list .rem:nth-child(1) .sep-toggle");
+    await page.click("#due-list .rem:nth-child(1) .sep-open");
+    await page.waitForFunction(() => !document.getElementById("status").hidden);
+    check(`can't open it: said so (${await page.textContent("#status")})`, (await page.textContent("#status")).length > 0 && !(await page.evaluate(() => window.__closed)));
     await ctx.close();
   }
 

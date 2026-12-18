@@ -445,7 +445,15 @@ async function checkMessage(message, round) {
   for (const reminder of round.reminders) {
     const person = everyone(reminder).find(p => sameAddress(p.email, from.email));
     if (person && at >= reminder.sentAt) {
-      const separately = { name: from.name || person.name || "", email: from.email, at, subject: message.subject || "" };
+      const separately = {
+        name: from.name || person.name || "",
+        email: from.email,
+        at,
+        subject: message.subject || "",
+        // For "Open this email".
+        messageId: cleanMessageId(message.headerMessageId),
+        folderId: message.folder?.id ?? null,
+      };
       await noteOn(reminder, { separately }, round);
     }
   }
@@ -780,6 +788,23 @@ async function copyToOpen(reminder) {
 }
 
 /**
+ * The email a recipient wrote separately, as openEmail takes it: { messageId,
+ * copyFolderId }. Notes from before 0.5.2 don't have its Message-ID: it's
+ * looked up by its sender and time, preferring the same subject.
+ */
+async function separateEmail(note) {
+  if (note.messageId) {
+    return { messageId: note.messageId, copyFolderId: note.folderId ?? null };
+  }
+  if (!note.email || !Number.isFinite(note.at)) {
+    return null;
+  }
+  const found = await search({ author: note.email, fromDate: new Date(note.at - MINUTE), toDate: new Date(note.at + MINUTE) }, 10).catch(() => []);
+  const match = found.find(m => (m.subject || "") === (note.subject || "")) ?? found[0];
+  return match ? { messageId: cleanMessageId(match.headerMessageId), copyFolderId: match.folder?.id ?? null } : null;
+}
+
+/**
  * Opens a reminder's email, in a tab or a window as Thunderbird is set to.
  * Returns "opened"; "unreadable" if Thunderbird lists the email but can't
  * load it until it has checked its folders again; or "missing".
@@ -958,6 +983,10 @@ function tellPages() {
   });
 }
 
+/** Whether a reminder's email should have one of the add-on's tags now. */
+const wantsTag = (reminder, settings) =>
+  (reminder.status === "waiting" && settings.tagWaiting) || (reminder.status === "due" && settings.tagNoReply);
+
 /** The regular check: due reminders, tags that couldn't be set yet, the history. */
 async function regularCheck() {
   // Emails your server sent: their reminders start, or learn the sent copy's Message-ID.
@@ -968,11 +997,34 @@ async function regularCheck() {
   await processDue();
   const settings = await loadSettings();
   await cleanHistory(settings);
-  if (settings.tagWaiting) {
-    const untagged = (await ReminderStore.active()).filter(r => r.status === "waiting" && !r.tagged).slice(0, 5);
-    if (untagged.length) {
-      await changed(untagged);
-    }
+  // Tags that couldn't go on yet: the email waited in the Outbox, or
+  // Thunderbird didn't list its copy in Sent yet.
+  const untagged = (await ReminderStore.active()).filter(r => wantsTag(r, settings) && !r.tagged).slice(0, 5);
+  if (untagged.length) {
+    await changed(untagged);
+  }
+}
+
+// A minute after an email left the Outbox, if its copy in Sent wasn't listed yet.
+const RETAG_ALARM = "retag";
+
+/**
+ * Thunderbird deletes an email from the Outbox once it has sent it. The copy
+ * in Sent doesn't have the tags the Outbox copy had, and no other event says
+ * it's there (no new mail, copy or move), so the tags go on it now, not at the
+ * next regular check. If Thunderbird doesn't list that copy yet, the check
+ * runs again a minute later.
+ */
+async function leftOutbox(messageIds) {
+  const reminders = (await ReminderStore.active()).filter(r => messageIds.includes(r.messageId));
+  if (!reminders.length) {
+    return;
+  }
+  await changed(reminders);
+  const settings = await loadSettings();
+  const after = await Promise.all(reminders.map(r => ReminderStore.get(r.id)));
+  if (after.some(r => r && wantsTag(r, settings) && !r.tagged)) {
+    await messenger.alarms.create(RETAG_ALARM, { when: Date.now() + MINUTE });
   }
 }
 
@@ -1038,10 +1090,23 @@ messenger.messages.onNewMailReceived.addListener(
 );
 
 messenger.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name === NEXT_ALARM || alarm.name === CHECK_ALARM) {
+  if (alarm.name === NEXT_ALARM || alarm.name === CHECK_ALARM || alarm.name === RETAG_ALARM) {
     return job(regularCheck).catch(e => console.error("Reply Reminder: the check for due reminders failed", e));
   }
   return undefined;
+});
+
+// Every deletion anywhere in Thunderbird ends up here; only the Outbox's
+// matter: they're emails that have just gone out.
+messenger.messages.onDeleted.addListener(list => {
+  const ids = (list?.messages || []).filter(m => isOutbox(m.folder)).map(m => cleanMessageId(m.headerMessageId));
+  if (list?.id) {
+    messenger.messages.abortList(list.id).catch(() => {});
+  }
+  if (!ids.some(Boolean)) {
+    return undefined;
+  }
+  return job(() => leftOutbox(ids.filter(Boolean))).catch(e => console.error("Reply Reminder: could not tag the copy in Sent", e));
 });
 
 messenger.notifications.onClicked.addListener(id =>
@@ -1547,6 +1612,14 @@ const HANDLERS = {
   async open({ id }) {
     const reminder = await ReminderStore.get(id);
     const result = reminder ? await openEmail(reminder) : "missing";
+    return { ok: result === "opened", reason: result };
+  },
+
+  // "Open this email" under "Elena wrote separately".
+  async openSeparate({ id }) {
+    const reminder = typeof id === "string" ? await ReminderStore.get(id) : null;
+    const email = reminder?.separately ? await separateEmail(reminder.separately) : null;
+    const result = email ? await openEmail(email) : "missing";
     return { ok: result === "opened", reason: result };
   },
 

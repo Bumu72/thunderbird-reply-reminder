@@ -3,7 +3,7 @@
 // email, and the tab for the full list.
 process.env.TZ = "Europe/Berlin";
 const assert = require("assert");
-const { loadBackground } = require("./fake-thunderbird");
+const { TEST_SETTINGS, loadBackground } = require("./fake-thunderbird");
 const ReminderSettings = require("../../shared/settings.js");
 
 let n = 0;
@@ -230,7 +230,7 @@ async function main() {
 
   // In a tab, if you prefer.
   check("settings: the list opens in a window, or a tab", ReminderSettings.normalize({}).listOpensIn === "window" && ReminderSettings.normalize({ listOpensIn: "tab" }).listOpensIn === "tab" && ReminderSettings.normalize({ listOpensIn: "x" }).listOpensIn === "window");
-  await bg.messenger.storage.local.set({ settings: { dateFormat: "d-mon", timeFormat: "24h", listOpensIn: "tab" } });
+  await bg.messenger.storage.local.set({ settings: { ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h", listOpensIn: "tab" } });
   await bg.send({ type: "openList" });
   check("set to a tab: Show all reminders opens it in a tab", bg.createdTabs.length === 1 && bg.createdTabs[0].url === "moz-extension://reply-reminder/reminders/list.html?in=tab" && bg.createdWindows.length === 2);
   const tabId = bg.createdTabs[0].id;
@@ -242,7 +242,7 @@ async function main() {
   bg.closeTab(tabId);
   await bg.send({ type: "openList" });
   check("once it's closed, a new tab", bg.createdTabs.length === 2);
-  await bg.messenger.storage.local.set({ settings: { dateFormat: "d-mon", timeFormat: "24h" } });
+  await bg.messenger.storage.local.set({ settings: { ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h" } });
 
   // An email opened from the list: its window comes to the front, as the
   // list may have a window of its own.
@@ -250,8 +250,11 @@ async function main() {
   const opened = await bg.send({ type: "open", id: fresh.id });
   check(`opening an email from the list brings its window to the front (${JSON.stringify(opened)})`, opened.ok && bg.updatedWindows.slice(focusedBefore).some(w => w.id === 1 && w.focused === true));
 
-  // History: kept for a year by default, trimmed once a day.
-  check("settings: the history is kept for 30, 90, 365 days or forever", ReminderSettings.normalize({ historyDays: 45 }).historyDays === 365 && ReminderSettings.normalize({ historyDays: 0 }).historyDays === 0);
+  // History: kept for a year here (forever by default), trimmed once a day.
+  check(
+    "settings: the history is kept for 30, 90, 365 days or forever (the default)",
+    ReminderSettings.normalize({ historyDays: 45 }).historyDays === 0 && ReminderSettings.normalize({ historyDays: 365 }).historyDays === 365 && ReminderSettings.normalize(null).historyDays === 0
+  );
   const now = bg.clock.now;
   const put = async r => bg.messenger.storage.local.set({ [`r:${r.id}`]: r });
   const base = { messageId: "h@example.com", subject: "Old", to: [], cc: [], bcc: [], sentAt: now - 400 * DAY, dueAt: now - 390 * DAY, choice: { n: 1, u: "d" }, note: "" };
@@ -264,7 +267,7 @@ async function main() {
   check("a year: older replied reminders go, recent ones stay", !ids.includes("h1") && !ids.includes("h3") && ids.includes("h2"));
   check("…the active ones aren't touched", ids.includes(fresh.id));
   check("…and open pages are told", bg.pageMessages.some(m => m.type === "changed"));
-  await bg.messenger.storage.local.set({ settings: { dateFormat: "d-mon", timeFormat: "24h", historyDays: 30 } });
+  await bg.messenger.storage.local.set({ settings: { ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h", historyDays: 30 } });
   await put({ ...base, id: "h4", status: "done", doneAt: now - 40 * DAY, endedAt: now - 40 * DAY });
   await alarm(bg, "check");
   check("once a day: not again within the day", (await all(bg)).some(r => r.id === "h4"));
@@ -272,7 +275,7 @@ async function main() {
   await alarm(bg, "check");
   ids = (await all(bg)).map(r => r.id);
   check("30 days: a day later, older ones go", !ids.includes("h4") && ids.includes("h2"));
-  await bg.messenger.storage.local.set({ settings: { dateFormat: "d-mon", timeFormat: "24h", historyDays: 0 } });
+  await bg.messenger.storage.local.set({ settings: { ...TEST_SETTINGS, dateFormat: "d-mon", timeFormat: "24h", historyDays: 0 } });
   await put({ ...base, id: "h5", status: "done", doneAt: now - 900 * DAY, endedAt: now - 900 * DAY });
   bg.clock.now = now + 3 * DAY;
   await alarm(bg, "check");

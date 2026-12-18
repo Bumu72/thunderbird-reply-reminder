@@ -1,5 +1,5 @@
 // Recognising replies (background/replies.js): what counts as a reply, and what
-// doesn't – automatic replies in five languages, read receipts and delivery
+// doesn't – automatic replies in 39 European languages, read receipts and delivery
 // reports – from sample headers like the ones messages.getHeaders() returns.
 const assert = require("assert");
 const path = require("path");
@@ -138,6 +138,89 @@ const AUTO_SUBJECTS = [
 for (const subject of AUTO_SUBJECTS) {
   check(`automatic: "${subject}"`, classify(reply({ subject })) === "automatic");
 }
+
+// The European languages: per language, subjects their automatic replies use.
+// Every language the add-on knows needs some here.
+const BY_LANGUAGE = {
+  en: [`Automatic reply: ${SUBJECT}`],
+  de: [`Automatische Antwort: ${SUBJECT}`, "Abwesenheit bis 4. Januar"],
+  fr: [`Réponse automatique : ${SUBJECT}`, "Absent du bureau jusqu'au 4 janvier", "Congés : retour le 4 janvier", `Message d’absence : ${SUBJECT}`],
+  it: [`Risposta automatica: ${SUBJECT}`, "Messaggio di assenza"],
+  es: [`Respuesta automática: ${SUBJECT}`, "Mensaje de ausencia"],
+  pt: [`Resposta automática: ${SUBJECT}`, "Férias até 4 de janeiro", "Fora do escritório"],
+  ca: [`Resposta automàtica: ${SUBJECT}`, "Fora de l’oficina fins al 4 de gener"],
+  gl: [`Resposta automática: ${SUBJECT}`, "Fóra da oficina ata o 4 de xaneiro"],
+  eu: [`Erantzun automatikoa: ${SUBJECT}`, "Bulegotik kanpo urtarrilaren 4ra arte"],
+  nl: [`Automatisch antwoord: ${SUBJECT}`, "Afwezig tot 4 januari", "Niet op kantoor"],
+  lb: [`Automatesch Äntwert: ${SUBJECT}`],
+  ro: [`Răspuns automat: ${SUBJECT}`],
+  pl: [`Odpowiedź automatyczna: ${SUBJECT}`, "Poza biurem do 4 stycznia", "Urlop"],
+  cs: [`Automatická odpověď: ${SUBJECT}`, "Mimo kancelář do 4. ledna"],
+  sk: [`Automatická odpoveď: ${SUBJECT}`, "Dovolenka do 4. januára"],
+  hu: [`Automatikus válasz: ${SUBJECT}`, "Házon kívül január 4-ig"],
+  sl: [`Samodejni odgovor: ${SUBJECT}`, "Odsoten do 4. januarja"],
+  hr: [`Automatski odgovor: ${SUBJECT}`, "Izvan ureda do 4. siječnja", "Godišnji odmor"],
+  bs: [`Automatski odgovor: ${SUBJECT}`, "Van ureda do 4. januara"],
+  sr: [`Аутоматски одговор: ${SUBJECT}`, `Automatski odgovor: ${SUBJECT}`, "Van kancelarije do 4. januara"],
+  mk: [`Автоматски одговор: ${SUBJECT}`, "Надвор од канцеларија"],
+  bg: [`Автоматичен отговор: ${SUBJECT}`, "Извън офиса до 4 януари"],
+  ru: [`Автоматический ответ: ${SUBJECT}`, "Отпуск до 4 января", "Нет на месте"],
+  uk: [`Автоматична відповідь: ${SUBJECT}`, "Поза офісом до 4 січня"],
+  be: [`Аўтаматычны адказ: ${SUBJECT}`, "Па-за офісам"],
+  el: [`Αυτόματη απάντηση: ${SUBJECT}`, "ΕΚΤΟΣ ΓΡΑΦΕΙΟΥ έως 4 Ιανουαρίου", "Απουσία"],
+  sv: [`Automatiskt svar: ${SUBJECT}`, "Frånvarande till 4 januari"],
+  da: [`Automatisk svar: ${SUBJECT}`, "Ikke på kontoret", "Ferie til 4. januar"],
+  no: [`Automatisk svar: ${SUBJECT}`, "Fravær til 4. januar", "Ute av kontoret"],
+  is: [`Sjálfvirkt svar: ${SUBJECT}`, "Fjarverandi til 4. janúar"],
+  fi: [`Automaattinen vastaus: ${SUBJECT}`, "Poissa toimistolta 4.1. asti", "Lomalla"],
+  et: [`Automaatvastus: ${SUBJECT}`, "Puhkusel kuni 4. jaanuarini"],
+  lv: [`Automātiskā atbilde: ${SUBJECT}`, "Ārpus biroja līdz 4. janvārim"],
+  lt: [`Automatinis atsakymas: ${SUBJECT}`, "Atostogose iki sausio 4 d."],
+  ga: [`Freagra uathoibríoch: ${SUBJECT}`, "As an oifig go dtí an 4 Eanáir"],
+  mt: [`Tweġiba awtomatika: ${SUBJECT}`, "Barra mill-uffiċċju"],
+  cy: [`Ateb awtomatig: ${SUBJECT}`, "Allan o’r swyddfa tan 4 Ionawr"],
+  sq: [`Përgjigje automatike: ${SUBJECT}`, "Jashtë zyrës deri më 4 janar"],
+  tr: [`Otomatik yanıt: ${SUBJECT}`, `OTOMATİK YANIT: ${SUBJECT}`, "Ofis dışında", "İzindeyim"],
+};
+check(
+  `every language has samples, and every sample a language (${R.LANGUAGES.join(" ")})`,
+  R.LANGUAGES.length === 39 && R.LANGUAGES.join() === Object.keys(BY_LANGUAGE).join()
+);
+for (const [language, subjects] of Object.entries(BY_LANGUAGE)) {
+  for (const subject of subjects) {
+    check(`${language}: automatic: "${subject}"`, classify(reply({ subject })) === "automatic");
+  }
+}
+
+// What isn't one: replies whose subject starts with a word that's only
+// automatic as a whole word, or talks about holidays.
+const NOT_AUTOMATIC = [
+  `Re: ${SUBJECT}`,
+  `AW: ${SUBJECT}`,
+  `SV: ${SUBJECT}`,
+  "Autor des Angebots",
+  "Urlaubsplanung 2027",
+  "Отпускные выплаты",
+  "Absences and the new rota",
+  "Poissaolojen raportti",
+  "Vakantiehuis in Zeeland",
+  "Re: Vacances d'été",
+  "Távoli munka",
+];
+for (const subject of NOT_AUTOMATIC) {
+  check(`a reply: "${subject}"`, classify(reply({ subject })) === "reply");
+}
+check(
+  "letters without a separate accent fold too: ß, ł, ø, æ, ı, final ς, curly apostrophes",
+  R.fold("Außer") === "ausser" &&
+    R.fold("Łódź") === "lodz" &&
+    R.fold("Fravær") === "fravaer" &&
+    R.fold("Kontoret i Ørsta") === "kontoret i orsta" &&
+    R.fold("yanıt") === "yanit" &&
+    R.fold("ΕΚΤΟΣ") === R.fold("εκτοσ") &&
+    R.fold("l’oficina") === "l'oficina"
+);
+
 check(
   "the Romanian cedilla spelling (ş, ţ) folds like the comma one (ș, ț)",
   R.fold("Mesaj ştiinţific") === R.fold("Mesaj științific") && R.fold("Răspuns") === "raspuns"

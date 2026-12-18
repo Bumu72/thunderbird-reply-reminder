@@ -3,7 +3,7 @@
  * own or a tab (from the Reminders popup and the full list), or inside Add-ons
  * and Themes. */
 "use strict";
-/* global ReminderSettings, I18n, RemindForm, PageHome */
+/* global ReminderTime, ReminderSettings, I18n, RemindForm, PageHome, ReplyCheck */
 
 const $ = id => document.getElementById(id);
 const S = ReminderSettings;
@@ -47,22 +47,32 @@ async function save(changes) {
     $("saved").textContent = t("setSaveFailed");
   }
   renderDefaultChoice();
+  renderTimeMode();
 }
 
 // ---------------------------------------------------------------------------
 // Switches, the radio buttons and the time
+
+/** The set time only counts with "At a set time"; the other choice gives an example. */
+function renderTimeMode() {
+  const s = state.settings;
+  $("time").disabled = s.timeMode === "same";
+  ReminderTime.setTimeFormat(s.timeFormat);
+  $("time-same-desc").textContent = t("setTimeSameDesc", ReminderTime.formatHM(15, 32));
+}
 
 function renderSimple() {
   const s = state.settings;
   for (const input of document.querySelectorAll("input.switch[data-key]")) {
     input.checked = Boolean(s[input.dataset.key]);
   }
-  for (const name of ["clickOpens", "listOpensIn"]) {
+  for (const name of ["clickOpens", "listOpensIn", "timeMode"]) {
     for (const radio of document.querySelectorAll(`input[name="${name}"]`)) {
       radio.checked = radio.value === s[name];
     }
   }
   $("time").value = s.time;
+  renderTimeMode();
   $("time").removeAttribute("aria-invalid");
   $("time").setAttribute("aria-describedby", "time-desc");
   $("time-error").hidden = true;
@@ -256,14 +266,40 @@ async function load() {
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("ready")));
 }
 
+/**
+ * "In 39 languages: Albanian, Basque, … and Welsh": the languages whose
+ * automatic replies are recognised by their subject (background/replies.js),
+ * named in the language of the add-on's texts.
+ */
+function autoLanguages() {
+  const lang = t("langCode");
+  let names;
+  try {
+    const display = new Intl.DisplayNames([lang], { type: "language" });
+    names = ReplyCheck.LANGUAGES.map(code => display.of(code));
+  } catch (e) {
+    names = [...ReplyCheck.LANGUAGES];
+  }
+  names.sort((a, b) => a.localeCompare(b, lang));
+  return t("setAutoBySubject", String(names.length), t("listAnd", names.slice(0, -1).join(", "), names[names.length - 1]));
+}
+
+function toggleAutoInfo() {
+  const open = $("auto-info").hidden;
+  $("auto-info").hidden = !open;
+  $("auto-info-toggle").setAttribute("aria-expanded", String(open));
+}
+
 async function init() {
   I18n.localize();
+  $("auto-languages").textContent = autoLanguages();
+  $("auto-info-toggle").addEventListener("click", toggleAutoInfo);
   document.title = t("settingsTitle");
 
   for (const input of document.querySelectorAll("input.switch[data-key]")) {
     input.addEventListener("change", () => save({ [input.dataset.key]: input.checked }));
   }
-  for (const name of ["clickOpens", "listOpensIn"]) {
+  for (const name of ["clickOpens", "listOpensIn", "timeMode"]) {
     for (const radio of document.querySelectorAll(`input[name="${name}"]`)) {
       radio.addEventListener("change", () => radio.checked && save({ [name]: radio.value }));
     }

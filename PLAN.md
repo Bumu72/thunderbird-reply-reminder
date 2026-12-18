@@ -17,7 +17,7 @@ actually goes out.
 ### In version 1
 
 - A **Remind** button next to Schedule in the window where you write an email,
-  with Tomorrow, In 2 days, In 3 days, In 1 week, In 2 weeks, Pick date &
+  with In 3 days, In 1 week, In 2 weeks (you can change these), Pick date &
   time, and an optional note.
 - Reminders on emails you already sent: "Remind me if no reply…" when you
   right-click one or more sent emails, and a **Remind** button above an open
@@ -34,7 +34,8 @@ actually goes out.
 
 ### Not in version 1 (maybe later)
 
-- Reminders to answer emails you received, or snoozing incoming mail.
+- Reminders to answer emails you received, or snoozing incoming mail. Now
+  planned for the next version: see section 11.
 - Ready-made follow-up texts (a follow-up starts empty).
 - Repeating reminders (each email gets one reminder; Snooze brings it back).
 - Showing reminders in the calendar or task list.
@@ -73,8 +74,9 @@ actually goes out.
 ### Counting
 
 - By default only working days count (Monday to Friday). Choices in weeks stay
-  calendar weeks. Reminders become due at 9:00. You can change both.
-- Example: an email sent on Friday with "Tomorrow" is due Monday at 9:00.
+  calendar weeks. Reminders become due at 8:00, or, if you choose, at the time
+  the email went out (sent at 15:32, due at 15:32). You can change both.
+- Example: an email sent on Friday with "In 3 days" is due Wednesday at 8:00.
 - "Pick date & time" is exact.
 
 ### What counts as a reply
@@ -83,11 +85,12 @@ actually goes out.
   silently. One reply is enough. Thunderbird marks a reply with a reference to
   your email, and that reference is what the add-on looks for.
 - If a recipient writes to you in a separate email (a new email, not a reply
-  to anything), the reminder stays and says so: "Elena wrote to you separately
-  on Tue, Dec 8".
+  to anything), the reminder stays and says so: "Elena Popescu wrote
+  separately". A click shows that email's subject and when it came, and opens
+  it.
 - Out-of-office and other automatic replies don't count. They're recognised by
-  their standard headers and by their subject in English, German, Italian,
-  Spanish and Romanian. The full list shows "auto-reply ignored".
+  their standard headers and by their subject in 39 European languages (the
+  settings page lists them). The full list shows "auto-reply ignored".
 - Read receipts and delivery reports don't count. A report that your email
   couldn't be delivered makes the reminder due right away.
 - If you write again in the conversation yourself, the reminder stays. If you
@@ -116,8 +119,8 @@ actually goes out.
 - **Done** removes the reminder.
 - A due reminder you ignore stays in the list quietly, with no repeated
   notifications.
-- Replied and done reminders stay in the history for a year, then they're
-  deleted. You can choose 30 days, 90 days, 1 year or forever.
+- Replied and done reminders stay in the history for good. You can choose to
+  delete them after 30 days, 90 days or 1 year instead.
 
 ## 3. Screens
 
@@ -142,15 +145,15 @@ it went out from.
 | Toolbar button with a count | On |
 | When you click it | Open the short popup |
 | Tag "No reply" when due | On |
-| Tag "Waiting for reply" while waiting | Off |
+| Tag "Waiting for reply" while waiting | On |
 | Notification | Off |
 | Remind on for every new email | Off |
 | …starting with | In 3 days (one of the choices) |
-| Choices in the popup | Tomorrow, 2 days, 3 days, 1 week, 2 weeks (up to six) |
+| Choices in the popup | 3 days, 1 week, 2 weeks (up to six) |
 | Count working days only | On |
-| Time of day | 9:00 |
+| Time of day | 8:00 (or the time the email went out) |
 | Remind right away if the email bounces | On |
-| Keep history for | 1 year (or 30 days, 90 days, forever) |
+| Keep history for | Forever (or 30 days, 90 days, 1 year) |
 | Open the full list and the settings | In a window of their own (or in a tab, with Thunderbird's address bar) |
 | Test mode (a day is a minute) | Off |
 
@@ -235,7 +238,7 @@ Reminder isn't installed, Schedule Send works exactly as it does now.
   - `runtime.onMessageExternal` for the link with Schedule Send, accepting
     messages only from Schedule Send's add-on ID.
 - Automatic replies are recognised by `Auto-Submitted`, `X-Autoreply`,
-  `X-Autorespond` and `Precedence` headers, and by subject words in the five
+  `X-Autorespond` and `Precedence` headers, and by subject words in 39
   languages. Receipts and delivery reports by their `multipart/report` type.
 - The full list shows reminders a page at a time, so a long history stays
   fast.
@@ -244,7 +247,7 @@ Reminder isn't installed, Schedule Send works exactly as it does now.
 ## 8. Testing
 
 - Quick tests, like Schedule Send's: working-day maths, recognising replies,
-  automatic replies (all five languages), receipts and bounces from sample
+  automatic replies (all 39 languages), receipts and bounces from sample
   emails, and the settings.
 - Tests in a real Thunderbird with a test mail server, reusing Schedule Send's
   test setup (moved up to Thunderbird 153):
@@ -295,3 +298,64 @@ branch in thunderbird-reply-reminder.
 - Write follow-up is Thunderbird's Reply all on your own email. If one of your
   other addresses was in To or Cc, Thunderbird treats it as a normal reply:
   check the recipients before sending.
+
+## 11. Next: reminders on any email
+
+Draft for your OK, December 18, 2026, from our brainstorm. Thunderbird has
+nothing like Outlook's Follow Up flag ("remind me about this email in a
+week"); this adds it to the same add-on.
+
+### What it does
+
+- Right-click any email, or click **Remind** above it, and pick when: the
+  same choices as for your own emails (In 3 days, In 1 week, In 2 weeks, Pick
+  date & time, all changeable in the settings), with a note.
+- The time of day follows the same setting: a set time (8:00), or the time
+  you set the reminder.
+- **On an email you received**, the reminder ends when you reply to it,
+  unless you untick "End it when I reply" in the popup. The settings decide
+  whether that starts ticked (it does, unless you change it).
+- **On an email you sent**, nothing changes: the reminder is for when nobody
+  replies.
+- When it's due, it shows up in Reminders like the others: the popup, the full
+  list, the count on the button, and the notification if it's on. The email
+  stays where it is; nothing is moved.
+- A due reminder on an email you received offers **Open**, **Reply**,
+  **Snooze** and **Done**.
+
+### How it ends when you reply
+
+- A reply you write in Thunderbird ends it as you send it.
+- A reply sent from another device ends it once Thunderbird sees it in your
+  Sent folder, or at the latest with a last search just before the reminder
+  is due, as for replies to your own emails.
+
+### In the lists
+
+- Both kinds side by side. A reminder on an email you received shows who it's
+  from ("From Elena Popescu <elena.popescu@example.com>") where yours show who
+  they went to.
+
+### Name
+
+- "Reply Reminder" no longer covers what it does, and the add-on isn't
+  published yet, so this is the time to rename it. "Email Reminders" is taken:
+  another add-on on addons.thunderbird.net has that name. The new name goes
+  into the add-on's texts, the README, the publishing texts and Schedule
+  Send's mention of it; you rename the repository on GitHub.
+
+### Open questions
+
+1. The name.
+2. A tag while it waits? "Waiting for reply" doesn't fit an email you
+   received. Suggestion: no tag while waiting, and a "Reminder" tag (orange,
+   like No reply) once it's due.
+
+### Steps
+
+1. The popup and the right-click item for any email, the reminder kept and
+   coming due, with Open, Reply, Snooze and Done.
+2. Ending it when you reply, from Thunderbird or another device.
+3. The new name.
+
+After each step you get an installable file to try.

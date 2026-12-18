@@ -289,6 +289,47 @@ lists the messages. Message-IDs come without `< >`.
 - A failed send can be reported as sent: `compose.onAfterSend` without an
   error and without a Message-ID. The add-on keeps the reminder set until a
   Message-ID is known.
+- **An email that waited in the Outbox loses its tags when Thunderbird sends
+  it**, and nothing tells the add-on about its copy in Sent: no
+  `onNewMailReceived`, `onCopied` or `onMoved`, only `messages.onDeleted` for
+  the Outbox copy. The add-on listens to that (`leftOutbox`) and tags the copy
+  in Sent right away, so the Waiting for reply tag doesn't vanish until the
+  reminder is due. If Thunderbird doesn't list that copy yet, the `retag` alarm
+  looks again a minute later; the regular check catches anything left
+  (`wantsTag`, `tagged`). `onDeleted` wakes the background page for every
+  deletion anywhere, so it returns at once unless an Outbox copy went.
+
+## Time of day
+
+- **`timeMode`**: reminders become due at `time` ("set"), or at the time of
+  day they started counting ("same"): when the email went out, when you set a
+  reminder on an email you'd already sent, when you snoozed. `dueFor` takes it
+  from `from`. The compose popup can't know when the email will go out, so its
+  line at the bottom says "at that time of day"; the choices show today's time.
+
+## Automatic replies
+
+- **Their subjects, by language**, are in `AUTO_SUBJECTS` in
+  `background/replies.js`: phrases count anywhere in what the subject adds to
+  yours, words only at its start and as whole words (`\p{L}`, so "Отпуск"
+  doesn't match "Отпускные"). Both sides are folded (`fold`): no accents, and
+  ß, ł, đ, ø, æ, œ, ı, final ς and curly apostrophes as their plain letters.
+  Mail programs mark most automatic replies with a header too (`isAutomatic`),
+  which works in any language. Each language needs samples in
+  `tests/node/replies.test.js`.
+- **The settings page lists the languages** from `ReplyCheck.LANGUAGES` (it
+  loads `background/replies.js`, which makes no Thunderbird calls), named with
+  `Intl.DisplayNames` in the language of the add-on's texts (`langCode`).
+
+## "… wrote separately"
+
+- **The note keeps which email it was** (`separately.messageId`, `folderId`)
+  from 0.5.2, for Open this email (`openSeparate`, through `openEmail`). Older
+  notes are found by sender and time (one minute either side), preferring the
+  same subject.
+- **`shared/separately.js`** draws the note in the Reminders popup and the full
+  list. It remembers which notes are open, so they stay open when a page draws
+  its reminders again.
 
 ## Icons
 

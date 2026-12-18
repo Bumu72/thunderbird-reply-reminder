@@ -186,6 +186,14 @@
       "time": { "content": "$2", "example": "09:00" }
     }
   },
+  "footWorkdaysSame": {
+    "message": "Counted from when the email goes out. Working days only, at that time of day.",
+    "description": "At the bottom of the Remind popup, when reminders keep the time of day the email went out."
+  },
+  "footAllDaysSame": {
+    "message": "Counted from when the email goes out, at that time of day.",
+    "description": "Like footWorkdaysSame, when every day counts."
+  },
   "footTestMode": {
     "message": "Test mode: each day counts as one minute.",
     "description": "Small print at the bottom of the Remind popup in test mode."
@@ -427,22 +435,17 @@
     "message": "A delivery report says it couldn't be delivered.",
     "description": "Hint on a reminder whose email bounced, when the report doesn't say for whom."
   },
-  "wroteSeparately": {
-    "message": "$WHO$ wrote to you separately on $DATE$: “$SUBJECT$”",
-    "description": "Hint on a reminder: a recipient sent you an email that isn't a reply to yours.",
+  "separatelyWhen": {
+    "message": "$WHEN$ · $ADDRESS$",
+    "description": "Under “… wrote separately”, opened: when the separate email came, and from which address.",
     "placeholders": {
-      "who": { "content": "$1", "example": "Elena Popescu <elena.popescu@example.com>" },
-      "date": { "content": "$2", "example": "Tue 8 Dec" },
-      "subject": { "content": "$3", "example": "New phone number" }
+      "when": { "content": "$1", "example": "Tue 8 Dec, 17:05" },
+      "address": { "content": "$2", "example": "elena.popescu@example.com" }
     }
   },
-  "wroteSeparatelyNoSubject": {
-    "message": "$WHO$ wrote to you separately on $DATE$.",
-    "description": "Like wroteSeparately, for an email without a subject.",
-    "placeholders": {
-      "who": { "content": "$1", "example": "Elena Popescu <elena.popescu@example.com>" },
-      "date": { "content": "$2", "example": "Tue 8 Dec" }
-    }
+  "openSeparately": {
+    "message": "Open this email",
+    "description": "Under “… wrote separately”, opened: opens the separate email."
   },
   "autoReplyIgnored": {
     "message": "auto-reply ignored",
@@ -704,7 +707,7 @@
   },
   "statusSeparately": {
     "message": "$WHO$ wrote separately",
-    "description": "Under Waiting in the full list.",
+    "description": "On a reminder in the Reminders popup and the full list: a recipient sent you a new email that isn't a reply to yours. A click shows its subject and when.",
     "placeholders": {
       "who": { "content": "$1", "example": "Elena Popescu" }
     }
@@ -1032,6 +1035,21 @@
     "message": "Reminders become due at this time.",
     "description": "Setting's description."
   },
+  "setTimeSet": {
+    "message": "At a set time",
+    "description": "Time of day: reminders become due at the time typed next to it."
+  },
+  "setTimeSame": {
+    "message": "At the time the email went out",
+    "description": "Time of day: a reminder becomes due at the same time of day its email went out."
+  },
+  "setTimeSameDesc": {
+    "message": "An email sent at $TIME$ is due at $TIME$. On an email you'd already sent, and for Snooze: the time you set it.",
+    "description": "Under setTimeSame.",
+    "placeholders": {
+      "time": { "content": "$1", "example": "15:32" }
+    }
+  },
   "setTimeBad": {
     "message": "Type a time like 09:00.",
     "description": "When the time of day is wrong."
@@ -1049,8 +1067,32 @@
     "description": "How replies count."
   },
   "setRepliesFact3": {
-    "message": "Out-of-office replies (English, German, Italian, Spanish and Romanian), read receipts and delivery reports don't count.",
-    "description": "How replies count."
+    "message": "Out-of-office and other automatic replies, read receipts and delivery reports don't count.",
+    "description": "How replies count. An info button follows it (setAutoInfo)."
+  },
+  "setAutoInfo": {
+    "message": "How automatic replies are recognised",
+    "description": "The info button after setRepliesFact3, and the heading of what it shows."
+  },
+  "setAutoByMark": {
+    "message": "By the mark mail programs put on them, such as the Auto-Submitted header, in any language.",
+    "description": "How automatic replies are recognised, 1."
+  },
+  "setAutoBySubject": {
+    "message": "By their subject, such as “Automatic reply” or “Out of office”, in $COUNT$ languages: $LANGUAGES$.",
+    "description": "How automatic replies are recognised, 2. The languages are named in the language of these texts (langCode).",
+    "placeholders": {
+      "count": { "content": "$1", "example": "39" },
+      "languages": { "content": "$2", "example": "Albanian, Basque, Belarusian and Welsh" }
+    }
+  },
+  "setAutoOthers": {
+    "message": "Read receipts and delivery reports are recognised by their format, in any language. An automatic reply doesn't end the reminder: it says “auto-reply ignored”.",
+    "description": "Under the two ways automatic replies are recognised."
+  },
+  "langCode": {
+    "message": "en",
+    "description": "The language of these texts as a code (en, de, fr…). The settings page names languages in it. Translators: put your language's code."
   },
   "setRepliesFact4": {
     "message": "If you write again yourself, the reminder stays. Write follow-up moves it to your new email.",

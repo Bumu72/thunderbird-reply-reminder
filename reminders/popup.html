@@ -8,6 +8,7 @@
     <script src="../shared/time.js" defer></script>
     <script src="../shared/picker.js" defer></script>
     <script src="../shared/snooze.js" defer></script>
+    <script src="../shared/separately.js" defer></script>
     <script src="popup.js" defer></script>
   </head>
   <body class="reminders">
@@ -141,13 +142,16 @@
 
     <template id="reminder-template">
       <li class="rem">
-        <button type="button" class="rem-open" data-i18n-attrs="title=openEmail">
-          <span class="rem-subject"></span>
-          <span class="rem-from" hidden></span>
-          <span class="rem-to"></span>
-          <span class="rem-when"></span>
-          <span class="rem-note" hidden></span>
-        </button>
+        <!-- The email's text opens it; what happened since goes under it. -->
+        <div class="rem-main">
+          <button type="button" class="rem-open" data-i18n-attrs="title=openEmail">
+            <span class="rem-subject"></span>
+            <span class="rem-from" hidden></span>
+            <span class="rem-to"></span>
+            <span class="rem-when"></span>
+            <span class="rem-note" hidden></span>
+          </button>
+        </div>
         <button type="button" class="rem-remove" data-i18n-attrs="title=removeReminder,aria-label=removeReminder">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
@@ -160,6 +164,21 @@
         <span class="snooze-date"></span>
         <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M6 4l4 4-4 4" /></svg>
       </button>
+    </template>
+
+    <template id="separately-template">
+      <div class="sep">
+        <button type="button" class="sep-toggle" aria-expanded="false">
+          <svg class="sep-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.25v4M8 5v.01" /></svg>
+          <span class="sep-label"></span>
+          <svg class="sep-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+        </button>
+        <div class="sep-more" hidden>
+          <span class="sep-subject"></span>
+          <span class="sep-when"></span>
+          <button type="button" class="sep-open" data-i18n="openSeparately"></button>
+        </div>
+      </div>
     </template>
 
     <template id="hint-template">
