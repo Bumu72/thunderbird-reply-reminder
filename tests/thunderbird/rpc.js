@@ -42,6 +42,8 @@ function readSent(doc) {
     count: shown("emails") ? doc.getElementById("emails-count").textContent : null,
     subjects: texts(doc, "#emails-list li"),
     replied: shown("replied") ? doc.getElementById("replied-text").textContent : null,
+    heading: doc.getElementById("heading").textContent,
+    endOnReply: shown("end-on-reply-field") ? doc.getElementById("end-on-reply").checked : null,
     armed: shown("armed") ? `${doc.getElementById("armed-label").textContent} ${doc.getElementById("armed-when").textContent}`.trim() : null,
     names: texts(doc, "#choices .choice-name"),
     pressed: [...doc.querySelectorAll("#choices .item")].map(el => el.getAttribute("aria-pressed")),
@@ -74,6 +76,10 @@ async function actOnSent(view, action, isOpen) {
     note.value = action.note;
     note.dispatchEvent(new view.Event("input"));
     await sleep(400);
+  }
+  if (action.endOnReply != null && doc.getElementById("end-on-reply").checked !== action.endOnReply) {
+    doc.getElementById("end-on-reply").click();
+    await sleep(300);
   }
   if (action.clear) {
     doc.getElementById("clear").click();

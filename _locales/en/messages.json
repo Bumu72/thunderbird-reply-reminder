@@ -215,17 +215,60 @@
     "message": "Nobody has replied yet: this reminder is due",
     "description": "Tooltip of the Remind button above one of your emails whose reminder is due."
   },
-  "remindTitleNotMine": {
-    "message": "Reminders are for emails you sent",
+  "remindTitleUnsent": {
+    "message": "Drafts and emails waiting to go out can't have reminders",
     "description": "Tooltip of the Remind button above an email, when it's off because you didn't send the email."
+  },
+  "remindTitleReceived": {
+    "message": "Remind me about this email",
+    "description": "Tooltip of the Remind button above an email you received."
+  },
+  "remindTitleSetReceived": {
+    "message": "Reminds you $WHEN$",
+    "description": "Tooltip of the Remind button above an email you received, with a reminder set.",
+    "placeholders": {
+      "when": { "content": "$1", "example": "Mon 14 Dec, 08:00" }
+    }
+  },
+  "remindTitleDueReceived": {
+    "message": "This reminder is due",
+    "description": "Tooltip of the Remind button above an email you received, when its reminder is due."
   },
   "menuRemindSent": {
     "message": "Remind me if no reply…",
     "description": "Item in the menu when you right-click emails you sent."
   },
+  "menuRemindReceived": {
+    "message": "Remind me about this email…",
+    "description": "Right-click item on an email you received."
+  },
+  "menuRemindReceivedMany": {
+    "message": "Remind me about these emails…",
+    "description": "Right-click item on several emails you received."
+  },
   "sentWindowTitle": {
     "message": "Remind me if no reply",
     "description": "Title of the small window that opens from the right-click menu."
+  },
+  "receivedHeading": {
+    "message": "Remind me about this email",
+    "description": "Heading of the Remind popup for an email you received, above the choices; also its window's title."
+  },
+  "receivedHeadingMany": {
+    "message": "Remind me about these emails",
+    "description": "Like receivedHeading, for several emails."
+  },
+  "receivedMeta": {
+    "message": "From $FROM$, $DATE$",
+    "description": "Under the subject in the Remind popup for an email you received.",
+    "placeholders": {
+      "from": { "content": "$1", "example": "Anna Weber <anna.weber@example.com>" },
+      "date": { "content": "$2", "example": "Tue 8 Dec, 16:20" }
+    }
+  },
+  "endOnReply": {
+    "message": "End the reminder when I reply",
+    "description": "Checkbox in the Remind popup for emails you received."
   },
   "sentMeta": {
     "message": "$TO$, sent $DATE$",
@@ -312,8 +355,8 @@
       "time": { "content": "$1", "example": "09:00" }
     }
   },
-  "notYourEmail": {
-    "message": "Reminders are for emails you sent.",
+  "notRemindable": {
+    "message": "Drafts and emails waiting to go out can't have reminders.",
     "description": "Error in the Remind popup above an email you didn't send."
   },
 
@@ -331,6 +374,13 @@
   "waitingHeading": {
     "message": "Waiting for a reply · $COUNT$",
     "description": "Section heading: reminders whose time hasn't come yet.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "waitingHeadingAll": {
+    "message": "Waiting · $COUNT$",
+    "description": "Heading in the Reminders popup when some of the reminders waiting are on emails you received.",
     "placeholders": {
       "count": { "content": "$1", "example": "3" }
     }
@@ -375,6 +425,22 @@
     "placeholders": {
       "sent": { "content": "$1", "example": "Mon 7 Dec" },
       "due": { "content": "$2", "example": "Thu 10 Dec, 09:00" }
+    }
+  },
+  "receivedDueWhen": {
+    "message": "Received $DATE$ · due $DUE$",
+    "description": "A due reminder on an email you received.",
+    "placeholders": {
+      "date": { "content": "$1", "example": "Tue 8 Dec" },
+      "due": { "content": "$2", "example": "Mon 14 Dec, 08:00" }
+    }
+  },
+  "receivedWaitingWhen": {
+    "message": "Received $DATE$ · reminds you $DUE$",
+    "description": "A reminder on an email you received, before its day.",
+    "placeholders": {
+      "date": { "content": "$1", "example": "Tue 8 Dec" },
+      "due": { "content": "$2", "example": "Mon 14 Dec, 08:00" }
     }
   },
   "dueWhen": {
@@ -468,6 +534,10 @@
     "message": "Waiting for reply",
     "description": "Name of the optional tag put on your email while its reminder is waiting."
   },
+  "tagReminder": {
+    "message": "Reminder",
+    "description": "The tag on an email you received when its reminder is due."
+  },
 
   "whoAndMore": {
     "message": "$WHO$ and $COUNT$ more",
@@ -484,6 +554,28 @@
       "who": { "content": "$1", "example": "Elena Popescu" }
     }
   },
+  "notifyReminder": {
+    "message": "Reminder: email from $WHO$",
+    "description": "Notification title: a reminder on an email you received is due.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Elena Popescu" }
+    }
+  },
+  "notifyReceived": {
+    "message": "Received $DATE$.",
+    "description": "Notification line for a reminder on an email you received.",
+    "placeholders": {
+      "date": { "content": "$1", "example": "Mon 7 Dec" }
+    }
+  },
+  "notifyReceivedFrom": {
+    "message": "Received $DATE$ from $EMAIL$.",
+    "description": "Like notifyReceived, with the sender's address.",
+    "placeholders": {
+      "date": { "content": "$1", "example": "Mon 7 Dec" },
+      "email": { "content": "$2", "example": "elena.popescu@example.com" }
+    }
+  },
   "notifyBounced": {
     "message": "Couldn't be delivered to $WHO$",
     "description": "Title of the notification when an email bounced.",
@@ -494,6 +586,13 @@
   "notifyMany": {
     "message": "$COUNT$ emails without a reply",
     "description": "Title of the notification when several reminders are due at once.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "notifyManyDue": {
+    "message": "$COUNT$ reminders are due",
+    "description": "Notification title when several reminders are due, some of them on emails you received.",
     "placeholders": {
       "count": { "content": "$1", "example": "3" }
     }
@@ -670,7 +769,7 @@
     "description": "Column of the full list."
   },
   "colSent": {
-    "message": "Sent",
+    "message": "Date",
     "description": "Column of the full list: when the email was sent."
   },
   "colRemind": {
@@ -719,6 +818,10 @@
       "who": { "content": "$1", "example": "Elena Popescu <elena.popescu@example.com>" }
     }
   },
+  "statusRepliedYou": {
+    "message": "You replied",
+    "description": "Tooltip under Replied in the full list, for a reminder on an email you received."
+  },
   "listNoMatch": {
     "message": "No reminders match.",
     "description": "Shown in the full list when the search or filter finds nothing."
@@ -757,6 +860,21 @@
   "actFollowUpTitle": {
     "message": "Reply all to your email. The reminder moves to the follow-up when you send it.",
     "description": "Tooltip of Write follow-up."
+  },
+  "actReply": {
+    "message": "Reply",
+    "description": "Button on a due reminder for an email you received."
+  },
+  "actReplyTitle": {
+    "message": "Reply to $WHO$",
+    "description": "Tooltip of actReply.",
+    "placeholders": {
+      "who": { "content": "$1", "example": "Anna Weber" }
+    }
+  },
+  "replyFailed": {
+    "message": "Couldn't start the reply. Please try again.",
+    "description": "When Reply fails."
   },
   "actFollowUpOpen": {
     "message": "Follow-up open",
@@ -866,7 +984,7 @@
     "description": "Setting."
   },
   "setTagNoReplyDesc": {
-    "message": "Adds the tag “No reply” to your sent email, so you can find it in any folder.",
+    "message": "Adds the tag “No reply” to your sent email, or “Reminder” to an email you received, so you can find it in any folder.",
     "description": "Setting's description."
   },
   "setTagWaiting": {
@@ -874,7 +992,7 @@
     "description": "Setting."
   },
   "setTagWaitingDesc": {
-    "message": "Adds the tag “Waiting for reply” as soon as you set a reminder.",
+    "message": "Adds the tag “Waiting for reply” to your sent email as soon as you set a reminder.",
     "description": "Setting's description."
   },
   "setNotify": {
@@ -1104,6 +1222,14 @@
   },
   "setBounceDesc": {
     "message": "When the mail server reports that it couldn't deliver your email.",
+    "description": "Setting's description."
+  },
+  "setEndOnReply": {
+    "message": "End reminders on emails you received when you reply",
+    "description": "Setting."
+  },
+  "setEndOnReplyDesc": {
+    "message": "Ticked to start with in the Remind popup, where you can change it for each email.",
     "description": "Setting's description."
   },
   "setHistoryHeading": {

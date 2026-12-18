@@ -1,19 +1,20 @@
 # Reply Reminder for Thunderbird
 
-Get reminded when nobody replies to an email you sent. Turn it on for a single
-email while you write it, with the **Remind** button next to Schedule, or
-afterwards for emails you already sent.
+Get reminded when nobody replies to an email you sent, or about any email you
+received. Turn it on for a single email while you write it, with the
+**Remind** button next to Schedule, afterwards for emails you already sent, or
+on any email someone sent you.
 
 Made by [bumu.studio](https://bumu.studio), built with
 [Claude Code](https://claude.com/claude-code). A companion to
 [Schedule Send](https://github.com/Bumu72/thunderbird-schedule-send).
 
-> **Work in progress.** This is step 5 of 6 (see [PLAN.md](PLAN.md)).
-> Replies are noticed, reminders become due when nobody replies, you can set
-> them on emails you already sent or schedule with Schedule Send, snooze them,
-> mark them done, write a follow-up, see them all in a full list, and change
-> how it all works in the settings. Still to come: a couple of weeks of use,
-> then publishing on addons.thunderbird.net (step 6).
+> **Work in progress.** Replies are noticed, reminders become due when nobody
+> replies, you can set them on emails you already sent or schedule with
+> Schedule Send, and on emails you received, snooze them, mark them done,
+> write a follow-up, see them all in a full list, and change how it all works
+> in the settings. Still to come: a new name (see [PLAN.md](PLAN.md), section
+> 11), a couple of weeks of use, then publishing on addons.thunderbird.net.
 
 ## Install
 
@@ -85,14 +86,31 @@ Forward. Or right-click one or more emails you sent and choose **Remind me if
 no reply…**: a small window opens for all of them. Both offer the same
 choices, counted from now rather than from when you sent the email.
 
-- The button is greyed out above emails someone sent you, and the menu item
-  only appears when every email you right-clicked is yours.
+- The menu item appears when every email you right-clicked is yours (for a
+  mix of yours and others', it doesn't). The button is greyed out above
+  drafts and emails waiting to go out.
 - If someone has already replied, the popup says so ("Lucía Fernández already
   replied on Fri 4 Dec") and you can still set the reminder. Replies that were
   already there don't end it; a new one does.
 - Once a reminder is set, the button above the email shows its day, or
   **Remind · due**. Click it to change the reminder, its note, or click
   **Don't remind me**.
+
+### Emails you received
+
+Open an email someone sent you and click **Remind** above it, or right-click
+one or more and choose **Remind me about this email…**. Pick when, as for
+your own emails, and add a note if you like. When the time comes, the email
+shows up in your reminders like the others; it stays where it is.
+
+- **End the reminder when I reply** is ticked to start with: a reply you send,
+  from Thunderbird or from another device, ends the reminder. A reply anywhere
+  in the conversation counts, but not one from before you set the reminder.
+  Untick it for an email you want to come back to anyway; in the settings you
+  can have it unticked to start with.
+- A due reminder offers **Open**, **Reply**, **Snooze** and **Done**. The
+  email gets the tag **Reminder** (orange) while it's due.
+- Nobody else's reply ends it, and it doesn't get the Waiting for reply tag.
 
 ## Your reminders
 
@@ -203,8 +221,9 @@ Every change is saved as you make it and applies right away.
   always offered too.
 - **Timing:** working days only, and when on the day reminders become due:
   at a set time (8:00), or at the time the email went out.
-- **Replies:** what counts as a reply, and whether a bounce makes the reminder
-  due right away.
+- **Replies:** what counts as a reply, whether a bounce makes the reminder
+  due right away, and whether reminders on emails you received end when you
+  reply (on to start with).
 - **History:** how long replied and done reminders are kept.
 - **Setup:** checking replies in other folders, and whether Schedule Send is
   connected.

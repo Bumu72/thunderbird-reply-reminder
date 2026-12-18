@@ -39,6 +39,8 @@ let snoozeMenu = null;
 const isActive = r => r.status === "due" || r.status === "waiting";
 const group = r => (isActive(r) ? r.status : "history");
 const everyone = r => [...(r.to || []), ...(r.cc || []), ...(r.bcc || [])];
+/** A reminder on an email you received (not on yours, waiting for a reply). */
+const isReceived = r => r.kind === "received";
 /** When a reminder joined the history. */
 const endedAt = r => r.endedAt ?? r.doneAt ?? r.repliedAt ?? r.dueSince ?? r.dueAt ?? r.createdAt ?? 0;
 
@@ -78,7 +80,7 @@ function matches(r, query) {
   if (!query) {
     return true;
   }
-  const words = [r.subject, r.note, r.from?.email, ...everyone(r).flatMap(p => [p.name, p.email])];
+  const words = [r.subject, r.note, r.from?.name, r.from?.email, ...everyone(r).flatMap(p => [p.name, p.email])];
   return words.some(word => word && word.toLowerCase().includes(query));
 }
 
@@ -101,7 +103,9 @@ function statusNote(r, now) {
   }
   if (r.status === "replied" && r.repliedAt) {
     notes.push(T.formatDayDate(new Date(r.repliedAt), now));
-    if (r.replyFrom) {
+    if (isReceived(r)) {
+      title = t("statusRepliedYou");
+    } else if (r.replyFrom) {
       title = t("statusRepliedBy", person(r.replyFrom));
     }
   }
@@ -130,11 +134,18 @@ function renderRow(r, now) {
   const subjectButton = row.querySelector(".subject");
   subjectButton.textContent = subject;
   subjectButton.addEventListener("click", () => openEmail(r));
+  // Your email: from which of your addresses (with several), to whom. One you
+  // received: from whom, to which of your addresses (with several).
+  const received = isReceived(r);
   const from = row.querySelector(".from");
-  from.textContent = state.showFrom && r.from?.email ? t("fromAddress", r.from.email) : "";
+  if (received) {
+    from.textContent = r.from?.email ? t("fromAddress", person(r.from)) : "";
+  } else {
+    from.textContent = state.showFrom && r.from?.email ? t("fromAddress", r.from.email) : "";
+  }
   from.title = from.textContent ? person(r.from) : "";
   from.hidden = !from.textContent;
-  const to = recipientsLine(r);
+  const to = received ? (state.showFrom && r.you?.email ? t("toOne", r.you.email) : "") : recipientsLine(r);
   row.querySelector(".to").textContent = to;
   row.querySelector(".to").hidden = !to;
   row.querySelector(".col-sent").textContent = T.formatDayDate(new Date(r.sentAt), now);
@@ -206,11 +217,16 @@ function renderBulk() {
     $(id).disabled = !active;
     $(id).title = active ? "" : t("onlyActive");
   }
-  // Write follow-up: for one reminder that's due or waiting.
+  // Write follow-up (Reply, on an email you received): for one reminder that's due or waiting.
   const [only] = count === 1 ? selectedReminders() : [];
   const follow = $("bulk-follow");
   follow.hidden = !(only && isActive(only));
-  if (!follow.hidden) {
+  if (!follow.hidden && isReceived(only)) {
+    follow.textContent = t("actReply");
+    follow.title = t("actReplyTitle", only.from?.name || only.from?.email || "");
+    follow.classList.add("primary");
+    follow.classList.remove("secondary");
+  } else if (!follow.hidden) {
     const writing = state.followUps.has(only.id);
     follow.textContent = t(writing ? "actFollowUpOpen" : "actFollowUp");
     follow.title = t(writing ? "actFollowUpOpenTitle" : "actFollowUpTitle");
@@ -323,7 +339,7 @@ async function followUp() {
   const response = await send({ type: "followUp", id: only.id });
   if (!response?.ok) {
     const reason = response?.reason;
-    showStatus(t(reason === "unreadable" ? "openUnreadable" : reason === "missing" ? "openFailed" : "followUpFailed"));
+    showStatus(t(reason === "unreadable" ? "openUnreadable" : reason === "missing" ? "openFailed" : isReceived(only) ? "replyFailed" : "followUpFailed"));
   }
 }
 

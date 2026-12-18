@@ -104,11 +104,12 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     check("...and just says Remind", bg.button(5).label === "Remind" && bg.button(5).title === "Remind me if nobody replies");
 
     await bg.showEmails(5, theirs.id);
-    check("it's off above an email someone sent you", bg.button(5).enabled === false);
-    check("...and its tooltip says why", bg.button(5).title === "Reminders are for emails you sent");
+    check("it's on above an email someone sent you too", bg.button(5).enabled === true);
+    check("...for a reminder about it", bg.button(5).title === "Remind me about this email" && bg.button(5).label === "Remind");
 
     await bg.showEmails(5, draft.id);
     check("it's off for a draft", bg.button(5).enabled === false);
+    check("...and its tooltip says why", bg.button(5).title === "Drafts and emails waiting to go out can't have reminders");
     await bg.showEmails(5, waiting.id);
     check("it's off for an email still in the Outbox", bg.button(5).enabled === false);
     await bg.showEmails(5, oldAddress.id);
@@ -128,7 +129,7 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     const bg = loadBackground({ now: WED_10, mail: [mine], tabs: [TAB] });
     await bg.showEmails(5, mine.id);
 
-    const state = await bg.send({ type: "sentState", tabId: 5 });
+    const state = await bg.send({ type: "emailState", tabId: 5 });
     check("the popup gets the email shown in the tab", state.emails.length === 1 && state.emails[0].id === mine.id);
     const [shown] = state.emails;
     check("...with its subject and when it was sent", shown.subject === "Photos for the brochure" && shown.sentAt === MON_7);
@@ -158,7 +159,7 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     check("...and the time in its tooltip", bg.button(5).title === "Reminds you Mon 14 Dec, 09:00 if nobody has replied");
     check("the next alarm is set for it", bg.alarms["next-due"]?.when === MON_14_9);
 
-    const again = await bg.send({ type: "sentState", tabId: 5 });
+    const again = await bg.send({ type: "emailState", tabId: 5 });
     check("the popup shows the reminder when opened again", again.emails[0].reminder?.id === r.id);
 
     await bg.send({ type: "noteSent", id: r.id, note: "  Photos and the invoice  " });
@@ -183,7 +184,7 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     check("it becomes due when nobody replies", r.status === "due" && r.reason === "time");
     check("the button says it's due", bg.button(5).label === "Remind · due" && bg.button(5).title === "Nobody has replied yet: this reminder is due");
     check("your email gets the No reply tag", mine.tags.includes("rr_noreply"));
-    const due = await bg.send({ type: "sentState", tabId: 5 });
+    const due = await bg.send({ type: "emailState", tabId: 5 });
     check("the popup shows it as due", due.emails[0].reminder?.status === "due");
 
     await bg.send({ type: "setSent", messageIds: [mine.id], choice: { n: 1, u: "d" } });
@@ -239,8 +240,10 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     const bg = loadBackground({ now: WED_10, mail: [theirs, work], identities });
     const refused = await bg.send({ type: "setSent", messageIds: [theirs.id], choice: { n: 3, u: "d" } });
     check("no reminder on an email someone sent you", refused.ok === false && (await active(bg)).length === 0);
-    const state = await bg.send({ type: "sentState", messageIds: [theirs.id, work.id, 99999] });
-    check("the popup only gets your emails, and none that are gone", state.emails.length === 1 && state.emails[0].id === work.id);
+    const state = await bg.send({ type: "emailState", messageIds: [work.id, theirs.id, 99999] });
+    check("the popup gets emails of the first one's kind, and none that are gone", state.emails.length === 1 && state.emails[0].id === work.id && state.emails[0].kind === "sent");
+    const received = await bg.send({ type: "emailState", messageIds: [theirs.id, work.id] });
+    check("...emails you received, when that's the first", received.emails.length === 1 && received.emails[0].kind === "received");
     await bg.send({ type: "setSent", messageIds: [work.id], choice: { n: 3, u: "d" } });
     check("the identity is the one of the email's account", (await active(bg))[0].identityId === "id7");
   }
@@ -345,9 +348,11 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     await bg.messenger.menus.onHidden.fire();
     check("it's hidden again when the menu closes", item().visible === false);
     await rightClick(bg, a.id, theirs.id);
-    check("it doesn't show when one of them isn't yours", item().visible === false);
+    check("it doesn't show for a mix of yours and others'", item().visible === false);
     await rightClick(bg, theirs.id);
-    check("...or for an email someone sent you", item().visible === false);
+    check(`for an email someone sent you: ${item().title}`, item().visible === true && item().title === "Remind me about this email…");
+    await rightClick(bg, a.id);
+    check("...and for yours again: Remind me if no reply…", item().visible === true && item().title === "Remind me if no reply…");
     const refreshes = bg.menu.refreshes;
     await bg.messenger.menus.onShown.fire({ contexts: ["folder_pane"], menuIds: [] }, TAB);
     check("other menus are left alone", bg.menu.refreshes === refreshes);
@@ -373,7 +378,7 @@ const clickItem = (bg, ...ids) => bg.messenger.menus.onClicked.fire({ menuItemId
     check("changing some of them without a note keeps their notes", list.every(r => r.note === "Chase all three"));
     check("...and changes only those", list.filter(r => r.dueAt === WED_16_9).length === 1);
 
-    const state = await bg.send({ type: "sentState", messageIds: [a.id, b.id, c.id] });
+    const state = await bg.send({ type: "emailState", messageIds: [a.id, b.id, c.id] });
     check("the popup sees their reminders", state.emails.every(e => e.reminder));
     await bg.send({ type: "clearSent", ids: state.emails.slice(0, 2).map(e => e.reminder.id) });
     check("Don't remind me removes the reminders of the emails in the popup", (await active(bg)).length === 1);

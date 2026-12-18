@@ -321,6 +321,36 @@ lists the messages. Message-IDs come without `< >`.
   loads `background/replies.js`, which makes no Thunderbird calls), named with
   `Intl.DisplayNames` in the language of the add-on's texts (`langCode`).
 
+## Reminders on emails you received
+
+- **`kind: "received"`** marks them; reminders on your own emails have no
+  `kind`. `from` is who sent it, `identityId` your identity it came to
+  (`receiverOf`), `sentAt` the email's date, `endOnReply` whether your reply
+  ends it. `forPages` adds `you`, the address of yours it came to.
+- **Nobody else's email touches them**: `checkMessage` leaves them out of
+  replies, automatic replies and "wrote separately", and `checkReport` out of
+  bounces.
+- **Your reply ends them** (`endsOnReply`), three ways:
+  - as it goes out from Thunderbird (`endAnswered`, in `recordSent`): the email
+    `details.relatedMessageId` names for a reply, and every Message-ID your
+    copy's In-Reply-To and References name, so a reply anywhere in the
+    conversation counts. A forward doesn't;
+  - one of your emails arriving as new mail (`checkOwnReply`), also in Sent,
+    which is otherwise skipped (`SKIP_FOLDERS`): `checkNewMail` looks there
+    while such a reminder waits;
+  - the last search before it's due (`findOwnReply`): your emails
+    (`fromMe: true`, which works in Thunderbird 153, unlike `false`) with its
+    subject, that refer to it.
+  A reply dated before you set the reminder, a draft and one in the Outbox
+  don't count (`sentByMe`, `createdAt`).
+- **The Remind button and the right-click item** work for any email but drafts
+  and emails waiting to go out (`remindable`). The right-click item is
+  "Remind me if no reply…" or "Remind me about this email…", by the first page
+  of the selection; a mix hides it. `emailState` answers the popup with emails
+  of one kind, the first one's; `setReceived` sets their reminders.
+- **Reply** is `compose.beginReply(…, "replyToSender")`; Write follow-up on
+  such a reminder does the same.
+
 ## "… wrote separately"
 
 - **The note keeps which email it was** (`separately.messageId`, `folderId`)

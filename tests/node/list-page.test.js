@@ -123,6 +123,43 @@ const REMINDERS = [
   },
 ];
 
+const received = (id, extra) => ({
+  id,
+  kind: "received",
+  messageId: `${id}@example.com`,
+  cc: [],
+  bcc: [],
+  note: "",
+  choice: { n: 2, u: "d" },
+  endOnReply: true,
+  ...extra,
+});
+const RECEIVED = [
+  received("x-due", {
+    subject: "Invoice for the brochure",
+    from: person("Anna Weber", "anna.weber@example.com"),
+    you: person("Me at the office", "office@example.com"),
+    to: [person("", "office@example.com")],
+    sentAt: local(2026, 12, 7, 16, 20),
+    dueAt: local(2026, 12, 9, 9),
+    dueSince: local(2026, 12, 9, 9),
+    note: "Pay by Friday",
+    status: "due",
+    reason: "time",
+  }),
+  received("x-wait", {
+    subject: "Room booking",
+    from: person("", "lucia.fernandez@example.com"),
+    you: person("Me", "me@example.com"),
+    to: [person("Me", "me@example.com")],
+    sentAt: local(2026, 12, 8, 9, 5),
+    dueAt: local(2026, 12, 15, 9),
+    choice: { n: 1, u: "w" },
+    status: "waiting",
+    endOnReply: false,
+  }),
+];
+
 let n = 0;
 const check = (name, cond) => {
   assert.ok(cond, name);
@@ -209,7 +246,7 @@ const row = id => `#rows tr[data-id="${id}"]`;
       (await chip(page, "all")) === "8" && (await chip(page, "due")) === "2" && (await chip(page, "waiting")) === "3" && (await chip(page, "history")) === "3"
     );
     check(`order: due (latest first), waiting (soonest first), history (latest first): ${await ids(page)}`, (await ids(page)).join() === "elena,sofia,giulia,anna,carmen,paula,andrei,tomas");
-    check("columns", (await texts(page, "table.rt thead th")).join("|") === "|Email|Sent|Remind on|Status|Note");
+    check("columns", (await texts(page, "table.rt thead th")).join("|") === "|Email|Date|Remind on|Status|Note");
 
     const elena = row("elena");
     check("subject", (await page.textContent(`${elena} .subject`)) === "Photos for the brochure");
@@ -514,6 +551,37 @@ const row = id => `#rows tr[data-id="${id}"]`;
     await page.click(`${elena} .sep-open`);
     check("Open this email: asks for it", (await sent(page)).some(m => m.type === "openSeparate" && m.id === "elena"));
     check("…without selecting the row", (await page.getAttribute(elena, "aria-selected")) === "false");
+    await ctx.close();
+  }
+
+  {
+    // Reminders on emails you received, next to yours.
+    const replied = received("x-old", {
+      subject: "Delivery date",
+      from: person("Paula Neumann", "paula.neumann@example.com"),
+      you: person("Me", "me@example.com"),
+      to: [person("Me", "me@example.com")],
+      sentAt: local(2026, 11, 20, 10),
+      dueAt: local(2026, 11, 24, 9),
+      status: "replied",
+      repliedAt: local(2026, 11, 23, 15),
+      replyFrom: person("Me", "me@example.com"),
+      endedAt: local(2026, 11, 23, 15),
+    });
+    const { ctx, page } = await open(browser, { reminders: [...RECEIVED, replied, REMINDERS[0]] });
+    const due = row("x-due");
+    check(`received: from whom (${await page.textContent(`${due} .from`)})`, (await page.textContent(`${due} .from`)) === "From Anna Weber <anna.weber@example.com>");
+    check(`…to which of your addresses (${await page.textContent(`${due} .to`)})`, (await page.textContent(`${due} .to`)) === "To office@example.com");
+    check("…its date", (await page.textContent(`${due} .col-sent`)) === "Mon 7 Dec" && (await page.textContent(`${due} .pill`)) === "Due");
+    check("you replied: the date, and who in the tooltip", (await page.textContent(`${row("x-old")} .status-note`)) === "Mon 23 Nov" && (await page.getAttribute(`${row("x-old")} .status-note`, "title")) === "You replied");
+    await page.fill("#search", "paula");
+    check(`search finds who sent it: ${await ids(page)}`, (await ids(page)).join() === "x-old");
+    await page.fill("#search", "");
+    await shot(page, "list-received");
+    await page.check(`${due} .row-check`);
+    check(`one selected: Reply (${await page.textContent("#bulk-follow")})`, (await page.textContent("#bulk-follow")) === "Reply" && (await page.getAttribute("#bulk-follow", "title")) === "Reply to Anna Weber");
+    await page.click("#bulk-follow");
+    check("…asks for it", (await sent(page)).some(m => m.type === "followUp" && m.id === "x-due"));
     await ctx.close();
   }
 

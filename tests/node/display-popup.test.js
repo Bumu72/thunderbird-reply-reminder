@@ -50,18 +50,19 @@ async function open(browser, { emails = [anEmail(41, "Photos for the brochure")]
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
   const handler = `message => {
-    if (message.type === "sentState") return ${JSON.stringify({ settings, emails })};
+    if (message.type === "emailState") return ${JSON.stringify({ settings, emails })};
     if (message.type === "repliedCheck") {
       const answer = { results: ${JSON.stringify(checks)} };
       if (${checkAtOnce}) return answer;
       return new Promise(resolve => (window.__answerCheck = () => resolve(answer)));
     }
     if (message.type === "setSent") return window.__setSentReply || { ok: true };
+    if (message.type === "setReceived") return window.__setSentReply || { ok: true };
     return { ok: true };
   }`;
   await page.addInitScript(fakeMessenger({ handler, tab: TAB }));
   await page.goto(PAGE + query);
-  await page.waitForFunction(() => window.__sent.some(m => m.type === "sentState"));
+  await page.waitForFunction(() => window.__sent.some(m => m.type === "emailState"));
   await page.waitForFunction(() => document.querySelector("#choices .item") || !document.querySelector("#status").hidden);
   return { ctx, page };
 }
@@ -111,7 +112,7 @@ const SEVERAL = [
   // One email you sent, without a reminder
   {
     const { ctx, page } = await open(browser, { checks: REPLIED, checkAtOnce: false });
-    const state = await lastOf(page, "sentState");
+    const state = await lastOf(page, "emailState");
     check("it asks for the email shown in the tab", state.tabId === 5 && !("messageIds" in state));
     check("the subject is shown", (await text(page, "#email-subject")) === "Photos for the brochure");
     check(`who it went to and when: ${await text(page, "#email-meta")}`, (await text(page, "#email-meta")) === "To Anna Weber <anna.weber@example.com>, sent Mon 7 Dec, 17:15");
@@ -177,7 +178,7 @@ const SEVERAL = [
   // Several emails, in the window from the right-click
   {
     const { ctx, page } = await open(browser, { emails: SEVERAL, query: "?ids=51,52,53,54&total=4", checks: { 52: { replies: ["m3@example.com"], latest: { ...SOFIA, at: local(2026, 12, 8, 12) } }, 54: REPLIED[41] } });
-    const state = await lastOf(page, "sentState");
+    const state = await lastOf(page, "emailState");
     check("it asks for the emails you right-clicked", state.messageIds.join() === "51,52,53,54" && !("tabId" in state));
     check("the window has a title", (await page.title()) === "Remind me if no reply");
     check("it says how many", (await text(page, "#emails-count")) === "4 emails");
@@ -250,9 +251,63 @@ const SEVERAL = [
     check("a time that has passed: told", (await text(page, "#status")) === "That time has already passed.");
     await ctx.close();
     ({ ctx, page } = await open(browser, { emails: [] }));
-    check("not your email: told", (await text(page, "#status")) === "Reminders are for emails you sent.");
+    check("not your email: told", (await text(page, "#status")) === "Drafts and emails waiting to go out can't have reminders.");
     check("not your email: nothing to click", await page.isDisabled("#opt-pick"));
     check("not your email: no check for replies", !(await lastOf(page, "repliedCheck")));
+    await ctx.close();
+  }
+
+  // An email you received: a reminder about it, ending when you reply unless you untick that.
+  {
+    const theirs = anEmail(61, "Invoice for the brochure", { kind: "received", from: ANNA, to: [{ name: "Me", email: "me@example.com" }], sentAt: local(2026, 12, 8, 16, 20) });
+    let { ctx, page } = await open(browser, { emails: [theirs] });
+    check(`received: its heading (${await text(page, "#heading")})`, (await text(page, "#heading")) === "Remind me about this email");
+    check(`received: who sent it and when (${await text(page, "#email-meta")})`, (await text(page, "#email-meta")) === "From Anna Weber <anna.weber@example.com>, Tue 8 Dec, 16:20");
+    check("received: no check for replies from others", !(await lastOf(page, "repliedCheck")) && (await page.isHidden("#replied")));
+    check("received: End the reminder when I reply, ticked as the settings say", (await page.isVisible("#end-on-reply")) && (await page.isChecked("#end-on-reply")));
+    check("received: the same choices, counted from now", (await texts(page, "#choices .choice-name")).join("|") === "Tomorrow|In 2 days|In 3 days|In 1 week|In 2 weeks" && (await text(page, "#foot")) === "Counted from now. Working days only, at 09:00.");
+    await shot(page, "received-light");
+    await page.click("#end-on-reply");
+    check("unticking it saves nothing on its own without a reminder", !(await lastOf(page, "setEndOnReply")));
+    await page.click("#add-note");
+    await page.fill("#note", "Pay by Friday");
+    await page.click("#choices .item:nth-child(3)");
+    const set = await lastOf(page, "setReceived");
+    check(
+      `received: choosing sets it, with the note and the box (${JSON.stringify(set)})`,
+      set?.messageIds.join() === "61" && set.choice.n === 3 && set.choice.u === "d" && set.note === "Pay by Friday" && set.endOnReply === false && !(await lastOf(page, "setSent"))
+    );
+    check("…and the popup closes", await page.evaluate(() => window.__closed));
+    await ctx.close();
+
+    // Set already, not ending when you reply: the box says so; changing it saves at once.
+    const withOne = { ...theirs, reminder: reminderOn({ id: "r7", endOnReply: false, note: "Pay by Friday" }) };
+    ({ ctx, page } = await open(browser, { emails: [withOne] }));
+    check("set already: Reminder set, with the date", (await page.isVisible("#armed")) && (await text(page, "#armed-when")) === "Mon 14 Dec, 09:00");
+    check("…the box as it was set", !(await page.isChecked("#end-on-reply")));
+    await page.click("#end-on-reply");
+    await page.waitForFunction(() => window.__sent.some(m => m.type === "setEndOnReply"));
+    check("ticking it saves at once", (await lastOf(page, "setEndOnReply"))?.id === "r7" && (await lastOf(page, "setEndOnReply")).endOnReply === true);
+    await ctx.close();
+
+    // Several, in the window from the right-click.
+    const second = anEmail(62, "Contract", { kind: "received", from: SOFIA });
+    ({ ctx, page } = await open(browser, { emails: [theirs, second], query: "?ids=61,62&total=2" }));
+    check(`several received: the heading (${await text(page, "#heading")})`, (await text(page, "#heading")) === "Remind me about these emails");
+    check("…and the window's title", (await page.title()) === "Remind me about these emails");
+    check("…the box, ticked", await page.isChecked("#end-on-reply"));
+    await page.click("#choices .item:nth-child(4)");
+    check("…one choice for both", (await lastOf(page, "setReceived"))?.messageIds.join() === "61,62" && (await lastOf(page, "setReceived")).endOnReply === true);
+    await ctx.close();
+
+    // The settings say not to end it when you reply.
+    ({ ctx, page } = await open(browser, { emails: [theirs], settings: { ...SETTINGS, endOnReply: false } }));
+    check("unticked to start with when the settings say so", !(await page.isChecked("#end-on-reply")));
+    await ctx.close();
+
+    // Emails you sent: no such box.
+    ({ ctx, page } = await open(browser));
+    check("an email you sent: no End the reminder when I reply", await page.isHidden("#end-on-reply-field"));
     await ctx.close();
   }
 

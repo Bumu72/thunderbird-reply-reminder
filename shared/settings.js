@@ -36,6 +36,9 @@ var ReminderSettings = (() => {
     tagWaiting: true,
     // A bounce makes the reminder due right away.
     bounceDue: true,
+    // A reminder on an email you received ends when you reply to it. The
+    // Remind popup starts with this, and you can change it for each email.
+    endOnReply: true,
     // How long replied and done reminders stay in the history, in days
     // (0: forever).
     historyDays: 0,

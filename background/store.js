@@ -7,6 +7,8 @@
  *
  * A reminder:
  *   id          random ID
+ *   kind        "received" for one on an email you received; none for one on
+ *               your own email, waiting for a reply
  *   messageId   the Message-ID of your email, without < >
  *   subject
  *   to, cc, bcc [{ name, email }]
@@ -38,6 +40,13 @@
  *   doneAt        when you marked it as done
  *   endedAt       when it joined the history (replied or done)
  *   snoozedAt     when you last snoozed it
+ *
+ * Only on reminders on emails you received (kind "received"):
+ *   from        { name, email }: who sent it
+ *   to, cc      its recipients; identityId: your identity it came to
+ *   sentAt      the email's date
+ *   endOnReply  it ends when you reply to the email (status "replied",
+ *               replyFrom: your address)
  *
  * Only on reminders set on an email already sent:
  *   earlierReplies  Message-IDs of the replies that were already there, which

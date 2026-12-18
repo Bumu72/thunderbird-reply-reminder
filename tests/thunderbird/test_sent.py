@@ -123,11 +123,11 @@ def main():
         dom = wait_until(lambda: (x := s.m.js(BUTTON)) and not x["disabled"] and x, 10, 0.5) or s.m.js(BUTTON)
         check(f"…in the email's header ({dom})", dom and not dom["disabled"] and dom["label"] == "Remind", dom)
         rpc("select", tab["tabId"], [hello])
-        b = wait_until(lambda: (x := button()) and not x["enabled"] and x, 30, 0.5) or button()
-        check(f"it's off above an email someone sent you ({b})", not b["enabled"], b)
-        check("…and its tooltip says why", b["title"] == "Reminders are for emails you sent", b)
-        dom = wait_until(lambda: (x := s.m.js(BUTTON)) and x["disabled"] and x, 10, 0.5) or s.m.js(BUTTON)
-        check(f"…greyed out in the email's header ({dom})", dom and dom["disabled"], dom)
+        b = wait_until(lambda: (x := button()) and x["title"] == "Remind me about this email" and x, 30, 0.5) or button()
+        check(f"it's on above an email someone sent you too ({b})", b["enabled"] and b["label"] == "Remind", b)
+        check("…for a reminder about it", b["title"] == "Remind me about this email", b)
+        dom = wait_until(lambda: (x := s.m.js(BUTTON)) and not x["disabled"] and x, 10, 0.5) or s.m.js(BUTTON)
+        check(f"…in the email's header ({dom})", dom and not dom["disabled"], dom)
 
         print("Its popup, on an email that already has a reply")
         rpc("select", tab["tabId"], [notes])
@@ -199,8 +199,60 @@ def main():
         s.m.js(OPEN_MENU)
         time.sleep(2)
         item = s.m.js(MENU_ITEM)
-        check(f"it isn't offered for an email someone sent you ({item})", item["label"] is None, item)
+        check(f"for an email someone sent you, it offers a reminder about it ({item})", item["label"] == "Remind me about this email…", item)
         s.m.js(CLOSE_MENU)
+
+        print("A reminder on an email you received")
+        rpc("select", tab["tabId"], [hello])
+        wait_until(lambda: button()["title"] == "Remind me about this email", 30, 0.5)
+        popup = rpc("sentPopup", tab["windowId"], {})
+        check(f"its popup: {popup.get('heading')}", popup.get("heading") == "Remind me about this email", popup)
+        check(f"…who sent it: {popup.get('meta')}", (popup.get("meta") or "").startswith("From Anna Weber <anna.weber@example.com>, "), popup)
+        check("…no check for others' replies", popup.get("replied") is None, popup)
+        check("…End the reminder when I reply, ticked", popup.get("endOnReply") is True, popup)
+        popup = rpc("sentPopup", tab["windowId"], {"note": "Answer Anna", "choose": 0})
+        check("choosing closes it", popup.get("closed"), popup)
+        rem = wait_until(lambda: next((r for r in rpc("reminders") if r["messageId"] == hello), None), 30) or {}
+        check("a reminder on an email you received", rem.get("kind") == "received" and rem.get("endOnReply") is True and rem.get("note") == "Answer Anna", rem)
+        check("…knowing who sent it, and to which of your addresses", (rem.get("from") or {}).get("email") == "anna.weber@example.com" and rem.get("identityId") == "id5", rem)
+        b = wait_until(lambda: (x := button())["label"] != "Remind" and x, 20, 0.5) or button()
+        check(f"the button shows the day: {b['label']}", b["label"] == f"Remind · {short_day(rem.get('dueAt', 0))}" and b["title"].startswith("Reminds you "), (b, rem))
+
+        print("Waiting for it to become due (a day is a minute)")
+        check("it becomes due", wait_until(lambda: now(hello).get("status") == "due", 150, 2), now(hello))
+        check("…with the Reminder tag, also on the mail server", wait_until(lambda: "rr_reminder" in imap_flags("INBOX", hello), 30, 1), imap_flags("INBOX", hello))
+        listed = rpc("remindersPopup")
+        row = next((r for r in listed.get("due", []) if r.get("subject") == "Sent test: hello"), {})
+        check(f"the Reminders popup: from Anna, with Reply ({row})",
+              row.get("from") == "From Anna Weber <anna.weber@example.com>" and row.get("actions") == ["Open", "Reply", "Snooze", "Done"], listed)
+
+        print("Replying to it in Thunderbird")
+        before = rpc("composeWindows")
+        answer = rpc("handle", "reply", {"id": rem.get("id")})
+        opened = wait_until(lambda: [w for w in rpc("composeWindows") if w not in before] or None, 30, 0.5) or []
+        check("Reply opens a reply", answer.get("ok") and len(opened) == 1, (answer, opened))
+        compose = opened[0] if opened else {"tabId": -1}
+        details = wait_until(lambda: (d := rpc("composeDetails", compose["tabId"])) and d.get("to") and d, 30, 0.5) or {}
+        check(f"…to Anna: {details.get('to')}", details.get("type") == "reply" and details.get("to") == [ANNA], details)
+        sent = rpc("send", compose["tabId"], "sendNow")
+        check("…sent", sent.get("ok"), sent)
+        check("sending it ends the reminder", wait_until(lambda: now(hello).get("status") == "replied", 30, 1), now(hello))
+        check("…and the Reminder tag comes off", wait_until(lambda: "rr_reminder" not in imap_flags("INBOX", hello), 30, 1), imap_flags("INBOX", hello))
+
+        print("A reply from another device")
+        question = new_id()
+        append("INBOX", raw("Sent test: question", ANNA, ME, question, body="Can you check this?"))
+        s.get_new_mail()
+        wait_until(lambda: rpc("copies", question), 60, 1)
+        rpc("select", tab["tabId"], [question])
+        wait_until(lambda: button()["title"] == "Remind me about this email", 30, 0.5)
+        rpc("sentPopup", tab["windowId"], {"choose": 1})
+        wait_until(lambda: now(question).get("status") == "waiting", 30, 1)
+        time.sleep(2)  # the reply's Date has whole seconds: written after the reminder was set
+        append("Sent", raw("Re: Sent test: question", ME, ANNA, new_id(), refs=question, body="Checked it."), seen=True)
+        s.get_new_mail()
+        check("your reply in Sent, from another device, ends it, by the time it would be due",
+              wait_until(lambda: now(question).get("status") == "replied", 180, 2), now(question))
 
         log = open(os.path.join(WORK, "tb.log"), errors="replace").read()
         problems = [line for line in log.splitlines() if "Reply Reminder" in line and ("Error" in line or "could not" in line)]

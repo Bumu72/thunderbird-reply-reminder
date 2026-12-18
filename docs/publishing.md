@@ -4,7 +4,7 @@ How to publish Reply Reminder on GitHub and on
 [addons.thunderbird.net](https://addons.thunderbird.net) (the add-on site),
 with the texts to paste.
 
-**Draft for step 6 of [PLAN.md](../PLAN.md).** The texts describe 0.5.2. They
+**Draft for step 6 of [PLAN.md](../PLAN.md).** The texts describe 0.6.0. They
 get a last check, and the screenshots get made, once a couple of weeks of use
 have settled the details.
 
@@ -54,6 +54,9 @@ Click Remind in the compose window and pick when you want to be reminded if nobo
 
 EMAILS YOU ALREADY SENT
 Click Remind above an email you sent, or right-click one or more of them and choose "Remind me if no reply…". If someone has already replied, it tells you.
+
+EMAILS YOU RECEIVED
+Click Remind above any email, or right-click it, and pick when to be reminded about it. The reminder ends when you reply, unless you untick that.
 
 WHEN SOMEONE REPLIES
 The reminder ends by itself, in whichever folder the reply lands. Out-of-office and other automatic replies don't count (their subjects are understood in 39 European languages), and neither do read receipts and delivery reports. If your email bounces, the reminder comes due right away.

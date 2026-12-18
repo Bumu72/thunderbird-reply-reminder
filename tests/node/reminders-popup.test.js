@@ -95,6 +95,43 @@ const REMINDERS = [
   },
 ];
 
+const received = (id, extra) => ({
+  id,
+  kind: "received",
+  messageId: `${id}@example.com`,
+  cc: [],
+  bcc: [],
+  note: "",
+  choice: { n: 2, u: "d" },
+  endOnReply: true,
+  ...extra,
+});
+const RECEIVED = [
+  received("x-due", {
+    subject: "Invoice for the brochure",
+    from: person("Anna Weber", "anna.weber@example.com"),
+    you: person("Me at the office", "office@example.com"),
+    to: [person("", "office@example.com")],
+    sentAt: local(2026, 12, 7, 16, 20),
+    dueAt: local(2026, 12, 9, 9),
+    dueSince: local(2026, 12, 9, 9),
+    note: "Pay by Friday",
+    status: "due",
+    reason: "time",
+  }),
+  received("x-wait", {
+    subject: "Room booking",
+    from: person("", "lucia.fernandez@example.com"),
+    you: person("Me", "me@example.com"),
+    to: [person("Me", "me@example.com")],
+    sentAt: local(2026, 12, 8, 9, 5),
+    dueAt: local(2026, 12, 15, 9),
+    choice: { n: 1, u: "w" },
+    status: "waiting",
+    endOnReply: false,
+  }),
+];
+
 let n = 0;
 const check = (name, cond) => {
   assert.ok(cond, name);
@@ -147,6 +184,7 @@ async function open(browser, { reminders = REMINDERS, scheme = "light", openOk =
       case "openList": return { ok: true };
       case "openSettings": return { ok: true };
       case "followUp": return ${JSON.stringify(followUpResult)};
+      case "reply": return { ok: ${openOk}, reason: "failed" };
     }
     return { ok: false };
   }`;
@@ -272,6 +310,39 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     await page.click("#due-list .rem:nth-child(1) .sep-open");
     await page.waitForFunction(() => !document.getElementById("status").hidden);
     check(`can't open it: said so (${await page.textContent("#status")})`, (await page.textContent("#status")).length > 0 && !(await page.evaluate(() => window.__closed)));
+    await ctx.close();
+  }
+
+  {
+    // Reminders on emails you received: from whom, to which of your addresses, Reply.
+    const { ctx, page } = await open(browser, { reminders: [...RECEIVED, REMINDERS[0]] });
+    check(`one waits for its day: the heading says Waiting (${await page.textContent("#waiting-heading")})`, (await page.textContent("#waiting-heading")) === "Waiting · 2");
+    const due = "#due-list .rem:nth-child(1)";
+    check(`received, due: from whom (${await page.textContent(`${due} .rem-from`)})`, (await page.textContent(`${due} .rem-from`)) === "From Anna Weber <anna.weber@example.com>");
+    check(`…to which of your addresses (${await page.textContent(`${due} .rem-to`)})`, (await page.textContent(`${due} .rem-to`)) === "To office@example.com");
+    check(`…when it came, and since when it's due (${await page.textContent(`${due} .rem-when`)})`, (await page.textContent(`${due} .rem-when`)) === "Received Mon 7 Dec · due Wed 9 Dec, 09:00");
+    check("…its note", (await page.textContent(`${due} .rem-note`)) === "“Pay by Friday”");
+    check(`…Open, Reply, Snooze, Done (${await texts(page, `${due} .rem-actions button`)})`, (await texts(page, `${due} .rem-actions button`)).join("|") === "Open|Reply|Snooze|Done");
+    check("…Reply says to whom", (await page.getAttribute(`${due} .act-follow`, "title")) === "Reply to Anna Weber");
+    const waiting = "#waiting-list .rem:nth-child(2)";
+    check(`received, waiting: ${await page.textContent(`${waiting} .rem-when`)}`, (await page.textContent(`${waiting} .rem-when`)) === "Received Tue 8 Dec · reminds you Tue 15 Dec, 09:00");
+    check("…from an address alone", (await page.textContent(`${waiting} .rem-from`)) === "From lucia.fernandez@example.com");
+    check("…your own email next to it as before", (await page.textContent("#waiting-list .rem:nth-child(1) .rem-from")) === "From me@example.com");
+    await shot(page, "reminders-received");
+    await page.click(`${due} .act-follow`);
+    check("Reply asks for it", (await sent(page)).some(m => m.type === "reply" && m.id === "x-due"));
+    check("…and the popup closes", await page.evaluate(() => window.__closed));
+    await ctx.close();
+  }
+  {
+    // One address of yours: no To line; and a reply that can't start says so.
+    const { ctx, page } = await open(browser, { reminders: RECEIVED, showFrom: false, openOk: false });
+    check("one address: no To line on one you received", await page.isHidden("#due-list .rem:nth-child(1) .rem-to"));
+    check("…but still from whom", (await page.textContent("#due-list .rem:nth-child(1) .rem-from")) === "From Anna Weber <anna.weber@example.com>");
+    check("only reminders on emails you received waiting: Waiting", (await page.textContent("#waiting-heading")) === "Waiting · 1");
+    await page.click("#due-list .rem:nth-child(1) .act-follow");
+    await page.waitForFunction(() => !document.getElementById("status").hidden);
+    check(`can't start the reply: said so (${await page.textContent("#status")})`, (await page.textContent("#status")) === "Couldn't start the reply. Please try again.");
     await ctx.close();
   }
 

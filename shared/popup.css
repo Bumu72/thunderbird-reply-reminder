@@ -616,6 +616,24 @@ body.window {
   outline: none;
 }
 
+/* "End the reminder when I reply", for emails you received. */
+.end-on-reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 6px 2px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.end-on-reply input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 /* Messages */
 .status {
   margin: 6px 2px 2px;

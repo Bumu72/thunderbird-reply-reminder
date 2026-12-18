@@ -258,7 +258,7 @@ def main():
         check(f"…showing the settings: {page.get('heading')}", page.get("heading") == SETTINGS_TITLE and page.get("choices") == ["1d", "2d", "3d", "1w", "2w"], page)
         check(f"…as they are ({page.get('switches')})",
               page.get("switches") == {"badge": True, "tagNoReply": True, "tagWaiting": False, "notify": False, "remindByDefault": False,
-                                       "workingDaysOnly": True, "bounceDue": True, "testMode": False}
+                                       "workingDaysOnly": True, "bounceDue": True, "endOnReply": True, "testMode": False}
               and page.get("clickOpens") == "popup" and page.get("listOpensIn") == "window", page)
         check("…without a sideways scrollbar", page.get("overflowX") is False, page)
         added = [h for h in s.m.handles() if h != s.main_window]

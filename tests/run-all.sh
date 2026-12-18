@@ -23,6 +23,7 @@ run "recognising replies" node node/replies.test.js
 run "background (fake Thunderbird)" node node/background.test.js
 run "watching mail and due reminders (fake Thunderbird)" node node/watch.test.js
 run "reminders on emails you sent (fake Thunderbird)" node node/sent.test.js
+run "reminders on emails you received (fake Thunderbird)" node node/received.test.js
 run "Snooze, Done, Remove, Undo and the history (fake Thunderbird)" node node/actions.test.js
 run "Write follow-up, Remind by default and settings taking effect (fake Thunderbird)" node node/followup.test.js
 run "scheduled emails, with Schedule Send (fake Thunderbird)" node node/schedule-send.test.js

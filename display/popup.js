@@ -1,7 +1,7 @@
-/* Reply Reminder – the Remind popup for emails you already sent. It opens from
- * the Remind button above an email, or in a small window of its own after you
- * right-click emails you sent ("display/popup.html?ids=…"). The choices,
- * "Pick date & time" and the note are in shared/remind-form.js. */
+/* Reply Reminder – the Remind popup for emails you already sent, or emails you
+ * received. It opens from the Remind button above an email, or in a small
+ * window of its own after you right-click emails ("display/popup.html?ids=…").
+ * The choices, "Pick date & time" and the note are in shared/remind-form.js. */
 "use strict";
 /* global ReminderTime, I18n, RemindForm */
 
@@ -16,7 +16,9 @@ const inWindow = params.has("ids");
 const SUBJECTS_SHOWN = 3;
 
 const state = {
-  emails: [], // [{ id, subject, to, cc, sentAt, reminder }]
+  // "sent": reminders if nobody replies; "received": reminders about emails you received.
+  kind: "sent",
+  emails: [], // [{ id, kind, subject, from, to, cc, sentAt, reminder }]
   checks: {}, // email id → { replies, latest }, once the check for replies is done
   form: null,
 };
@@ -25,6 +27,7 @@ const send = message => messenger.runtime.sendMessage(message);
 const ids = () => state.emails.map(email => email.id);
 const withReminder = () => state.emails.filter(email => email.reminder);
 const single = () => (state.emails.length === 1 ? state.emails[0] : null);
+const received = () => state.kind === "received";
 
 /** "Elena Popescu <elena.popescu@example.com>", or just the address. */
 function person(p) {
@@ -43,6 +46,10 @@ function renderEmails() {
     $("email-subject").textContent = one.subject || t("noSubject");
     const people = [...one.to, ...one.cc];
     const sent = T.formatDateTime(new Date(one.sentAt), now);
+    if (received()) {
+      $("email-meta").textContent = one.from ? t("receivedMeta", person(one.from), sent) : sent;
+      return;
+    }
     if (!people.length) {
       $("email-meta").textContent = t("sentOn", sent);
     } else {
@@ -66,6 +73,19 @@ function renderEmails() {
     more.textContent = t("sentAndMore", state.emails.length - SUBJECTS_SHOWN);
     list.append(more);
   }
+}
+
+/** An email you received: its own heading and window title, and "End the reminder when I reply". */
+function renderKind() {
+  if (!received()) {
+    return;
+  }
+  const heading = t(single() ? "receivedHeading" : "receivedHeadingMany");
+  $("heading").textContent = heading;
+  if (inWindow) {
+    document.title = heading;
+  }
+  $("end-on-reply-field").hidden = false;
 }
 
 function renderReplied() {
@@ -113,7 +133,9 @@ async function choose(choice) {
   const earlierReplies = Object.fromEntries(Object.entries(state.checks).map(([id, check]) => [id, check.replies]));
   let response = null;
   try {
-    response = await send({ type: "setSent", messageIds: ids(), choice, note: keepNotes ? undefined : note, earlierReplies });
+    response = received()
+      ? await send({ type: "setReceived", messageIds: ids(), choice, note: keepNotes ? undefined : note, endOnReply: $("end-on-reply").checked })
+      : await send({ type: "setSent", messageIds: ids(), choice, note: keepNotes ? undefined : note, earlierReplies });
   } catch (e) {
     console.error("Reply Reminder: could not set the reminder", e);
   }
@@ -154,6 +176,19 @@ async function saveNote(note) {
     await send({ type: "noteSent", id: reminder.id, note });
   } catch (e) {
     console.error("Reply Reminder: could not save the note", e);
+  }
+}
+
+/** "End the reminder when I reply", changed on reminders already set: saved at once. */
+async function saveEndOnReply() {
+  const endOnReply = $("end-on-reply").checked;
+  for (const email of withReminder()) {
+    try {
+      await send({ type: "setEndOnReply", id: email.reminder.id, endOnReply });
+      email.reminder.endOnReply = endOnReply;
+    } catch (e) {
+      console.error("Reply Reminder: could not save End the reminder when I reply", e);
+    }
   }
 }
 
@@ -199,10 +234,10 @@ function fitWindow() {
 async function load() {
   if (inWindow) {
     const messageIds = params.get("ids").split(",").map(Number).filter(Number.isInteger);
-    return send({ type: "sentState", messageIds });
+    return send({ type: "emailState", messageIds });
   }
   const [tab] = await messenger.tabs.query({ active: true, currentWindow: true });
-  return tab ? send({ type: "sentState", tabId: tab.id }) : null;
+  return tab ? send({ type: "emailState", tabId: tab.id }) : null;
 }
 
 async function init() {
@@ -219,6 +254,7 @@ async function init() {
   }
   state.form = RemindForm.attach({ onChoose: choose, onNote: saveNote, counted: "now" });
   $("clear").addEventListener("click", clearReminders);
+  $("end-on-reply").addEventListener("change", saveEndOnReply);
 
   let response = null;
   try {
@@ -234,14 +270,19 @@ async function init() {
   state.emails = response.emails || [];
   if (!state.emails.length) {
     setBusy(true);
-    showStatus(t("notYourEmail"), "error");
+    showStatus(t("notRemindable"), "error");
     return;
   }
+  state.kind = state.emails[0].kind === "received" ? "received" : "sent";
   const reminder = single()?.reminder;
   state.form.setup({ settings: response.settings, chosen: reminder?.choice ?? null, note: reminder?.note || "" });
+  $("end-on-reply").checked = reminder ? reminder.endOnReply !== false : response.settings.endOnReply !== false;
+  renderKind();
   renderEmails();
   renderArmed();
-  checkReplies();
+  if (!received()) {
+    checkReplies();
+  }
 }
 
 init();

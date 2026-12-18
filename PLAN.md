@@ -301,7 +301,8 @@ branch in thunderbird-reply-reminder.
 
 ## 11. Next: reminders on any email
 
-Draft for your OK, December 18, 2026, from our brainstorm. Thunderbird has
+Draft for your OK, December 18, 2026, from our brainstorm. Steps 1 and 2 are
+in 0.6.0; the name is still open. Thunderbird has
 nothing like Outlook's Follow Up flag ("remind me about this email in a
 week"); this adds it to the same add-on.
 
@@ -347,9 +348,9 @@ week"); this adds it to the same add-on.
 ### Open questions
 
 1. The name.
-2. A tag while it waits? "Waiting for reply" doesn't fit an email you
-   received. Suggestion: no tag while waiting, and a "Reminder" tag (orange,
-   like No reply) once it's due.
+
+Settled: no tag while it waits, and a "Reminder" tag (orange) once it's due,
+with the same setting as No reply.
 
 ### Steps
 

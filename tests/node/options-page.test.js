@@ -62,13 +62,13 @@ const settle = page => page.waitForTimeout(30);
       (await texts(page, ".card h2, .card summary")).join("|") === "Where reminders show|New emails|Choices in the popup|Timing|Replies|History|Setup|For testing"
     );
     const on = {};
-    for (const id of ["badge", "tagNoReply", "tagWaiting", "notify", "remindByDefault", "workingDaysOnly", "bounceDue", "testMode"]) {
+    for (const id of ["badge", "tagNoReply", "tagWaiting", "notify", "remindByDefault", "workingDaysOnly", "bounceDue", "endOnReply", "testMode"]) {
       on[id] = await switchOn(page, id);
     }
     check(
       `switches as the defaults (${JSON.stringify(on)})`,
       JSON.stringify(on) ===
-        JSON.stringify({ badge: true, tagNoReply: true, tagWaiting: true, notify: false, remindByDefault: false, workingDaysOnly: true, bounceDue: true, testMode: false })
+        JSON.stringify({ badge: true, tagNoReply: true, tagWaiting: true, notify: false, remindByDefault: false, workingDaysOnly: true, bounceDue: true, endOnReply: true, testMode: false })
     );
     check("the button opens the popup", await page.isChecked('input[name="clickOpens"][value="popup"]'));
     await page.waitForFunction(() => document.getElementById("schedule-send-state").textContent !== "Checking…");

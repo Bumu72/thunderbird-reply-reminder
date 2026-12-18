@@ -40,6 +40,8 @@ function person(p) {
 }
 
 const everyone = reminder => [...(reminder.to || []), ...(reminder.cc || []), ...(reminder.bcc || [])];
+/** A reminder on an email you received (not on yours, waiting for a reply). */
+const isReceived = reminder => reminder.kind === "received";
 
 function recipientsLine(reminder) {
   const people = everyone(reminder);
@@ -80,18 +82,33 @@ function fillText(item, part, reminder, now) {
   const subject = reminder.subject || t("noSubject");
   item.querySelector(".rem-subject").textContent = subject;
   item.querySelector(".rem-subject").title = subject;
+  // Your email: from which of your addresses (with several), to whom. One you
+  // received: from whom, to which of your addresses (with several).
+  const received = isReceived(reminder);
   const from = item.querySelector(".rem-from");
-  from.textContent = state.showFrom && reminder.from?.email ? t("fromAddress", reminder.from.email) : "";
+  if (received) {
+    from.textContent = reminder.from?.email ? t("fromAddress", person(reminder.from)) : "";
+  } else {
+    from.textContent = state.showFrom && reminder.from?.email ? t("fromAddress", reminder.from.email) : "";
+  }
   from.title = from.textContent ? person(reminder.from) : "";
   from.hidden = !from.textContent;
-  const to = [recipientsLine(reminder), reminder.autoReply ? t("autoReplyIgnored") : ""].filter(Boolean).join(" · ");
+  const to = received
+    ? state.showFrom && reminder.you?.email
+      ? t("toOne", reminder.you.email)
+      : ""
+    : [recipientsLine(reminder), reminder.autoReply ? t("autoReplyIgnored") : ""].filter(Boolean).join(" · ");
   item.querySelector(".rem-to").textContent = to;
   item.querySelector(".rem-to").title = to;
   item.querySelector(".rem-to").hidden = !to;
   const sent = T.formatDayDate(new Date(reminder.sentAt), now);
   const dueText = T.formatDateTime(new Date(reminder.dueAt), now);
-  item.querySelector(".rem-when").textContent =
-    due && reminder.reason === "bounced" ? t("dueBouncedWhen", sent) : t(due ? "dueWhen" : "waitingWhen", sent, dueText);
+  if (received) {
+    item.querySelector(".rem-when").textContent = t(due ? "receivedDueWhen" : "receivedWaitingWhen", sent, dueText);
+  } else {
+    item.querySelector(".rem-when").textContent =
+      due && reminder.reason === "bounced" ? t("dueBouncedWhen", sent) : t(due ? "dueWhen" : "waitingWhen", sent, dueText);
+  }
   if (reminder.note) {
     const note = item.querySelector(".rem-note");
     note.textContent = `“${reminder.note}”`;
@@ -110,19 +127,28 @@ function fillText(item, part, reminder, now) {
   }
 }
 
-/** A due reminder: its text, then Open, Write follow-up, Snooze and Done. */
+/**
+ * A due reminder: its text, then Open, Write follow-up (Reply, on an email you
+ * received), Snooze and Done.
+ */
 function renderDue(reminder, now) {
   const item = $("due-template").content.firstElementChild.cloneNode(true);
   item.dataset.id = reminder.id;
   fillText(item, item.querySelector(".rem-body"), reminder, now);
-  // While a follow-up is being written, this brings its window to the front.
   const follow = item.querySelector(".act-follow");
-  const writing = state.followUps.has(reminder.id);
-  follow.textContent = t(writing ? "actFollowUpOpen" : "actFollowUp");
-  follow.title = t(writing ? "actFollowUpOpenTitle" : "actFollowUpTitle");
-  follow.classList.toggle("primary", !writing);
-  follow.classList.toggle("secondary", writing);
-  follow.addEventListener("click", () => followUp(reminder));
+  if (isReceived(reminder)) {
+    follow.textContent = t("actReply");
+    follow.title = t("actReplyTitle", reminder.from?.name || reminder.from?.email || "");
+    follow.addEventListener("click", () => reply(reminder));
+  } else {
+    // While a follow-up is being written, this brings its window to the front.
+    const writing = state.followUps.has(reminder.id);
+    follow.textContent = t(writing ? "actFollowUpOpen" : "actFollowUp");
+    follow.title = t(writing ? "actFollowUpOpenTitle" : "actFollowUpTitle");
+    follow.classList.toggle("primary", !writing);
+    follow.classList.toggle("secondary", writing);
+    follow.addEventListener("click", () => followUp(reminder));
+  }
   const menu = item.querySelector(".snooze");
   const toggle = item.querySelector(".act-snooze");
   menu.id = `snooze-${reminder.id}`;
@@ -154,7 +180,8 @@ function render() {
   $("due-section").hidden = total === 0;
   $("waiting-section").hidden = waiting.length === 0;
   $("due-heading").textContent = t("dueHeading", due.length);
-  $("waiting-heading").textContent = t("waitingHeading", waiting.length);
+  // "Waiting for a reply", unless some wait for their day, on emails you received.
+  $("waiting-heading").textContent = t(waiting.some(isReceived) ? "waitingHeadingAll" : "waitingHeading", waiting.length);
   $("nothing-due").hidden = due.length > 0;
   $("due-list").replaceChildren(...due.map(r => renderDue(r, now)));
   $("waiting-list").replaceChildren(...waiting.map(r => renderWaiting(r, now)));
@@ -287,6 +314,18 @@ async function followUp(reminder) {
   }
   const reason = response?.reason;
   showStatus(t(reason === "unreadable" ? "openUnreadable" : reason === "missing" ? "openFailed" : "followUpFailed"));
+}
+
+/** Reply, on a reminder for an email you received. */
+async function reply(reminder) {
+  showStatus("");
+  const response = await send({ type: "reply", id: reminder.id });
+  if (response?.ok) {
+    window.close();
+    return;
+  }
+  const reason = response?.reason;
+  showStatus(t(reason === "unreadable" ? "openUnreadable" : reason === "missing" ? "openFailed" : "replyFailed"));
 }
 
 async function showAll() {
